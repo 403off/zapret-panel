@@ -1,0 +1,27 @@
+# Rust build artifacts
+/target/
+/.bundle-ref/
+/dist/
+
+# Local upstream distribution (binaries and drivers)
+/.bundle-ref/
+
+# Backed-up / generated config
+*.bak
+
+# Local screenshots & scratch
+v*.png
+*.tmp
+
+# OS / editor
+Thumbs.db
+desktop.ini
+.DS_Store
+.idea/
+.vscode/
+
+# Claude local state
+.claude/
+
+design/
+mcps/

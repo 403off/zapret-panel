@@ -1,0 +1,189 @@
+// ──────────────────────────────────────────────────────────────────────────
+//  zapret-ui · design tokens
+//  Flat, theme-aware surfaces. Accent fills and readable accent text are
+//  separate so the electric lime identity also works on white backgrounds.
+// ──────────────────────────────────────────────────────────────────────────
+
+export struct AppStatus {
+    installed: bool,
+    installed_version: string,
+    latest_version: string,
+    update_available: bool,
+    running_mode: string,        // "None" | "UserProcess" | "WindowsService"
+    active_strategy: string,
+    winws_pid: int,
+    service_installed: bool,     // service registered with the SCM (running or stopped)
+}
+
+// One parsed log line. Tokenisation (timestamp / level / message split) and
+// grep+level filtering happen in Rust because Slint has no substring/contains.
+export struct LogLineItem {
+    line_no: int,
+    timestamp: string,   // leading ISO timestamp, "" if none
+    level: string,        // "INFO" | "WARN" | "ERROR" | "" (drives colour)
+    message: string,      // remainder of the line
+}
+
+export struct StrategyItem {
+    id: string,
+    display_name: string,
+    category: string,
+    description: string,
+    pretty: string,   // display name without the "(ALT…)" suffix
+    alt: string,       // text inside the parentheses, e.g. "ALT2" (empty if none)
+    favorite: bool,    // starred by the user (floats to the top of the list)
+}
+
+// One row in the strategy-tester results table. `ok`/`total` are the reachable
+// endpoint counts; `latency` is the average latency in ms (0 if nothing passed).
+// `rank` is 1-based (0 while still streaming); `is_best` flags the winner.
+export struct TestResultItem {
+    unsupported: int,
+    ping_ok: int,
+    ping_total: int,
+    start_failed: bool,
+    id: string,
+    display_name: string,
+    pretty: string,
+    alt: string,
+    ok: int,
+    total: int,
+    latency: int,
+    rank: int,
+    is_best: bool,
+    favorite: bool,   // starred by the user
+}
+
+export struct MonitorTarget {
+    name: string,
+    host: string,
+    state: string,
+    latency: int,
+    jitter: int,
+    loss: int,
+    successes: int,
+    detail: string,
+    samples: [int],
+}
+export struct TrafficSample { rx: float, tx: float, age: float }
+export struct MonitorRound { time: string, passed: int, total: int, latency: int }
+
+export global ThemePalette {
+    in-out property <bool> is-dark: true;
+
+    // ───────── Accent — electric lime (--accent family) ─────────
+    // Shared ink; brighter base used for soft fills in both themes.
+    out property <color> accent-ink: #172008;
+    property <color> accent-bright: #bce426;
+
+    out property <color> accent:         is-dark ? #bce426 : #b6d936;
+    out property <color> accent-hover:   is-dark ? #c9ed49 : #a8ce24;
+    out property <color> accent-pressed: is-dark ? #a8ce24 : #9cc01e;
+    out property <color> accent-text:    is-dark ? #c2e64a : #486314;
+    out property <color> accent-surface: is-dark ? #252d18 : #edf4d9;
+    out property <color> accent-border:  is-dark ? #46562b : #d1e0a8;
+    out property <color> accent-soft:    accent-surface;
+    out property <color> accent-line:    accent-border;
+
+    // ───────── Status semantics ─────────
+    out property <color> danger:       is-dark ? #f47978 : #c53e43;
+    out property <color> danger-hover: is-dark ? #fa9090 : #af3036;
+    out property <color> danger-text:  danger;
+    out property <color> danger-soft:  is-dark ? #342022 : #fff0f0;
+    out property <color> danger-line:  is-dark ? #704044 : #efc4c7;
+    out property <color> warning:      is-dark ? #ebbc5f : #9a6410;
+    out property <color> warning-text: warning;
+    out property <color> warning-soft: is-dark ? #30291b : #fff5df;
+    out property <color> info:         is-dark ? #7abce3 : #1b719e;
+    out property <color> info-text:    info;
+    out property <color> info-soft:    is-dark ? #1d2b34 : #eaf3fb;
+
+    // ───────── DARK palette ─────────
+    property <color> dark-bg:            #0d1013;
+    property <color> dark-bg-2:          #111519;
+    property <color> dark-surface:       #171c21;
+    property <color> dark-surface-2:     #1e252c;
+    property <color> dark-surface-hover: #252d35;
+    property <color> dark-border:        #2c343d;
+    property <color> dark-border-strong: #414d58;
+    property <color> dark-divider:       #282f37;
+    property <color> dark-text:          #f2f5f7;
+    property <color> dark-text-2:        #b8c1ca;
+    property <color> dark-text-3:        #909da9;
+    property <color> dark-text-4:        #788592;
+    property <color> dark-scroll-thumb:  #485561;
+
+    // ───────── LIGHT palette ─────────
+    property <color> light-bg:            #f3f5f7;
+    property <color> light-bg-2:          #ffffff;
+    property <color> light-surface:       #ffffff;
+    property <color> light-surface-2:     #f0f3f6;
+    property <color> light-surface-hover: #eaf0f4;
+    property <color> light-border:        #dce2e8;
+    property <color> light-border-strong: #b9c5cf;
+    property <color> light-divider:       #e5eaf0;
+    property <color> light-text:          #18222c;
+    property <color> light-text-2:        #465564;
+    property <color> light-text-3:        #5e6d7b;
+    property <color> light-text-4:        #667582;
+    property <color> light-scroll-thumb:  #b7c4ce;
+
+    // ───────── Active (theme-switched) ─────────
+    out property <color> bg:            is-dark ? dark-bg : light-bg;
+    out property <color> bg-2:          is-dark ? dark-bg-2 : light-bg-2;
+    out property <color> surface:       is-dark ? dark-surface : light-surface;
+    out property <color> surface-2:     is-dark ? dark-surface-2 : light-surface-2;
+    out property <color> surface-hover: is-dark ? dark-surface-hover : light-surface-hover;
+    out property <color> border:        is-dark ? dark-border : light-border;
+    out property <color> border-strong: is-dark ? dark-border-strong : light-border-strong;
+    out property <color> divider:       is-dark ? dark-divider : light-divider;
+    out property <color> text:          is-dark ? dark-text : light-text;
+    out property <color> text-2:        is-dark ? dark-text-2 : light-text-2;
+    out property <color> text-3:        is-dark ? dark-text-3 : light-text-3;
+    out property <color> text-4:        is-dark ? dark-text-4 : light-text-4;
+    out property <color> scroll-thumb:  is-dark ? dark-scroll-thumb : light-scroll-thumb;
+
+    // ───────── Logs terminal (theme-switched, near-black both) ─────────
+    out property <color> logs-bg:      is-dark ? #030405 : #0d0e11;
+    out property <color> logs-fg:      is-dark ? #ccced1 : #e3e4e8;
+    out property <color> log-ln:       #545558;
+    out property <color> log-ln-border:#1a1a1d;
+    out property <color> log-ts:       #707175;
+    out property <color> log-path:     #838eae;
+
+    // ───────── Typography ─────────
+    out property <string> font-sans: "Geist";
+    out property <string> font-mono: "Geist Mono";
+
+    out property <length> fs-10: 10px;
+    out property <length> fs-11: 11px;
+    out property <length> fs-12: 12px;
+    out property <length> fs-13: 13px;
+    out property <length> fs-14: 14px;
+    out property <length> fs-16: 16px;
+    out property <length> fs-18: 18px;
+    out property <length> fs-22: 22px;
+    out property <length> fs-28: 28px;
+    out property <length> fs-40: 40px;
+
+    // ───────── Radii ─────────
+    out property <length> r-2: 2px;
+    out property <length> r-4: 4px;
+    out property <length> r-6: 7px;
+    out property <length> r-8: 9px;
+    out property <length> r-10: 11px;
+    out property <length> r-12: 14px;
+    out property <length> r-16: 18px;
+    out property <length> r-full: 999px;
+
+    // ───────── Spacing (4px base) ─────────
+    out property <length> s-1: 4px;
+    out property <length> s-2: 8px;
+    out property <length> s-3: 12px;
+    out property <length> s-4: 16px;
+    out property <length> s-5: 20px;
+    out property <length> s-6: 24px;
+    out property <length> s-8: 32px;
+    out property <length> s-10: 40px;
+    out property <length> s-12: 48px;
+}

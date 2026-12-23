@@ -1,0 +1,96 @@
+import { ThemePalette } from "../tokens.slint";
+import { Icon } from "icon.slint";
+import { Spinner } from "spinner.slint";
+
+// .btn — variants: default | primary | danger | ghost. Sizes: sm | base | lg.
+// Icon slot on the left. Disabled renders at 0.45 opacity and ignores input.
+// When `busy` is set the icon slot shows a rotating spinner and the button
+// stops accepting input (use it for actions whose result lands a moment later).
+export component AppButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <string> variant: "default"; // default | primary | danger | ghost
+    in property <string> size: "base";        // sm | base | lg
+    in property <bool> enabled: true;
+    in property <bool> busy: false;
+    in property <length> icon-size: 14px;
+
+    callback clicked;
+
+    property <bool> is-primary: root.variant == "primary";
+    property <bool> is-telegram: root.variant == "telegram";
+    property <bool> is-danger: root.variant == "danger";
+    property <bool> is-ghost: root.variant == "ghost";
+    property <bool> active: root.enabled && !root.busy;
+    property <bool> hovered: ta.has-hover && root.active;
+
+    property <length> h: root.size == "sm" ? 28px : root.size == "lg" ? 44px : 36px;
+    property <length> pad: root.size == "sm" ? 11px : root.size == "lg" ? 20px : 14px;
+    property <length> fs: root.size == "sm" ? ThemePalette.fs-12 : root.size == "lg" ? ThemePalette.fs-14 : ThemePalette.fs-13;
+
+    // Foreground (text + icon) colour.
+    property <color> fg:
+        root.is-telegram ? #ffffff :
+        root.is-primary ? ThemePalette.accent-ink :
+        root.is-danger  ? ThemePalette.danger-text :
+        root.is-ghost   ? (root.hovered ? ThemePalette.text : ThemePalette.text-2) :
+        ThemePalette.text;
+
+    height: root.h;
+    horizontal-stretch: 0;
+    width: lay.preferred-width;
+    border-radius: root.size == "sm" ? ThemePalette.r-6 : root.size == "lg" ? ThemePalette.r-10 : ThemePalette.r-8;
+    border-width: root.is-ghost ? 0px : 1px;
+    // Disabled fades right out; busy stays mostly lit so it reads as "working".
+    opacity: !root.enabled ? 0.45 : root.busy ? 0.8 : 1.0;
+    animate opacity { duration: 120ms; }
+
+    background:
+        root.is-telegram ? (ta.pressed ? #10658f : root.hovered ? #106d9a : #1379aa) :
+        root.is-primary ? (ta.pressed && root.active ? ThemePalette.accent-pressed : root.hovered ? ThemePalette.accent-hover : ThemePalette.accent) :
+        root.is-danger  ? (root.hovered ? ThemePalette.danger-soft : transparent) :
+        root.is-ghost   ? (root.hovered ? ThemePalette.surface-hover : transparent) :
+        (ta.pressed && root.active ? ThemePalette.surface-2 : root.hovered ? ThemePalette.surface-hover : ThemePalette.surface);
+
+    border-color:
+        root.is-telegram ? #1379aa :
+        root.is-primary ? (root.hovered ? ThemePalette.accent-hover : ThemePalette.accent) :
+        root.is-danger  ? (root.hovered ? ThemePalette.danger : ThemePalette.danger-line) :
+        (root.hovered ? ThemePalette.border-strong : ThemePalette.border);
+
+    animate background, border-color { duration: 120ms; easing: ease-out; }
+
+    lay := HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        padding-left: root.pad;
+        padding-right: root.pad;
+
+        if root.busy : Spinner {
+            size: root.icon-size;
+            tint: root.fg;
+        }
+
+        if !root.busy && root.icon.width > 0 : Icon {
+            source: root.icon;
+            size: root.icon-size;
+            tint: root.fg;
+        }
+
+        if root.text != "" : Text {
+            text: root.text;
+            font-family: ThemePalette.font-sans;
+            font-size: root.fs;
+            font-weight: 600;
+            color: root.fg;
+            vertical-alignment: center;
+            animate color { duration: 120ms; }
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.active;
+        mouse-cursor: root.active ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.clicked(); }
+    }
+}
