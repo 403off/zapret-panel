@@ -1,10 +1,10 @@
 #![cfg(windows)]
 
-use zapret_ui::contracts::{Category, RunningMode, Strategy};
-use zapret_ui::ports::{Runner, ServiceCtl};
-use zapret_ui::zapret::elevation::is_elevated;
-use zapret_ui::zapret::process::ProcessRunner;
-use zapret_ui::zapret::service::WindowsServiceCtl;
+use zapret_panel::contracts::{Category, RunningMode, Strategy};
+use zapret_panel::ports::{Runner, ServiceCtl};
+use zapret_panel::zapret::elevation::is_elevated;
+use zapret_panel::zapret::process::ProcessRunner;
+use zapret_panel::zapret::service::WindowsServiceCtl;
 
 /// `MakeWriter` that forwards every formatted tracing line into a channel, so
 /// the test can assert on what `ProcessRunner` logs (winws stdout/stderr go
@@ -196,7 +196,7 @@ fn main() {
         let res = service_ctl.stop().await;
         assert!(res.is_err());
         assert_eq!(res.unwrap_err().to_string(), "NeedsElevation");
-    } else if std::env::var("ZAPRET_UI_RUN_SERVICE_TESTS").is_ok() {
+    } else if std::env::var("ZAPRET_PANEL_RUN_SERVICE_TESTS").is_ok() {
         // Full SCM lifecycle. Gated behind an env var and NOT run automatically:
         // the stub above is a plain console program, not a real service-control
         // dispatcher, so `start` would normally time out / be flaky. Run this
@@ -215,7 +215,7 @@ fn main() {
             .await
             .expect("Failed to remove service");
     } else {
-        eprintln!("elevated: skipping SCM lifecycle (set ZAPRET_UI_RUN_SERVICE_TESTS to run)");
+        eprintln!("elevated: skipping SCM lifecycle (set ZAPRET_PANEL_RUN_SERVICE_TESTS to run)");
     }
 }
 

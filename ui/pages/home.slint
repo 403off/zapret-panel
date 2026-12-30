@@ -1,413 +1,295 @@
-import { ThemePalette, AppStatus, StrategyItem } from "../tokens.slint";
+import { ThemePalette, AppStatus, StrategyItem, MonitorTarget } from "../tokens.slint";
 import { I18n } from "../i18n.slint";
-import { AppButton } from "../components/button.slint";
-import { StatusDot } from "../components/status_dot.slint";
 import { Icon } from "../components/icon.slint";
 import { Spinner } from "../components/spinner.slint";
-import { Segmented } from "../components/segmented.slint";
 import { ScrollView } from "std-widgets.slint";
-// Windows service keeps the same three operational states in a secondary card.
-component ServiceCard inherits Rectangle {
-    in property <AppStatus> status;
-    in property <bool> is_busy;
-    // "start" | "stop" | "" — which bypass transition is in flight (for the
-    // spinner on the matching button).
-    in property <string> pending_op;
-    in property <bool> has_strategy;
-    in property <bool> is_admin;
-    in property <StrategyItem> chosen_item;
 
-    callback install_clicked();
-    callback start_clicked();
-    callback stop_clicked();
-    callback remove_clicked();
-
-    property <bool> svc-installed: root.status.service_installed;
-    property <bool> svc-running: root.svc-installed && root.status.running_mode == "WindowsService";
-    property <string> state: !root.svc-installed ? "absent" : (root.svc-running ? "running" : "stopped");
-
-    background: ThemePalette.surface;
-    border-width: 1px;
-    border-color: ThemePalette.border;
-    border-radius: ThemePalette.r-16;
-    clip: true;
-    vertical-stretch: 0;
-
-    VerticalLayout {
-        alignment: start;
-
-        // card-head
-        Rectangle {
-            height: 52px;
-            background: transparent;
-            HorizontalLayout {
-                padding-left: 20px;
-                padding-right: 20px;
-                Text {
-                    text: I18n.t(I18n.lang, "service.header");
-                    font-family: ThemePalette.font-sans;
-                    font-size: ThemePalette.fs-14;
-                    font-weight: 600;
-                    color: ThemePalette.text;
-                    vertical-alignment: center;
-                }
-                Rectangle { }
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: end;
-                    VerticalLayout {
-                        alignment: center;
-                        StatusDot {
-                            variant: root.state == "running" ? "active" : root.state == "stopped" ? "warn" : "idle";
-                        }
-                    }
-                    Text {
-                        text: root.state == "running" ? I18n.t(I18n.lang, "service.installed_running")
-                            : root.state == "stopped" ? I18n.t(I18n.lang, "service.installed_stopped")
-                            : I18n.t(I18n.lang, "service.not_configured");
-                        font-family: ThemePalette.font-mono;
-                        font-size: ThemePalette.fs-11;
-                        color: root.state == "running" ? ThemePalette.accent-text : root.state == "stopped" ? ThemePalette.warning-text : ThemePalette.text-3;
-                        vertical-alignment: center;
-                    }
-                }
-            }
-            // bottom divider
-            Rectangle {
-                y: parent.height - 1px;
-                height: 1px;
-                background: ThemePalette.divider;
-            }
-        }
-
-        // card-body
-        VerticalLayout {
-            padding: 20px;
-            spacing: 14px;
-            alignment: start;
-
-            if root.state == "absent" : VerticalLayout {
-                spacing: 14px;
-                Text {
-                    text: I18n.t(I18n.lang, "service.absent_desc");
-                    font-family: ThemePalette.font-sans;
-                    font-size: ThemePalette.fs-13;
-                    color: ThemePalette.text-2;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    alignment: start;
-                    AppButton {
-                        text: I18n.t(I18n.lang, "service.install_btn");
-                        variant: "default";
-                        // Not gated on is_admin: the backend requests UAC on demand
-                        // for service operations (one-shot elevated helper).
-                        icon: @image-url("../../assets/icons/service.svg");
-                        enabled: !root.is_busy && root.has_strategy && root.status.installed;
-                        clicked => { root.install_clicked(); }
-                    }
-                }
-                if !root.has_strategy : Text {
-                    text: I18n.t(I18n.lang, "service.pick_first");
-                    font-family: ThemePalette.font-mono;
-                    font-size: ThemePalette.fs-11;
-                    color: ThemePalette.text-3;
-                }
-            }
-
-            if root.state == "stopped" : VerticalLayout {
-                spacing: 14px;
-                Text {
-                    text: I18n.t(I18n.lang, "service.stopped_desc_a") + root.chosen_item.id + I18n.t(I18n.lang, "service.stopped_desc_b");
-                    font-family: ThemePalette.font-sans;
-                    font-size: ThemePalette.fs-13;
-                    color: ThemePalette.text-2;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    AppButton {
-                        text: root.pending_op == "start" ? I18n.t(I18n.lang, "service.starting") : I18n.t(I18n.lang, "service.start_btn");
-                        variant: "primary";
-                        icon: @image-url("../../assets/icons/play.svg");
-                        enabled: !root.is_busy;
-                        busy: root.pending_op == "start";
-                        clicked => { root.start_clicked(); }
-                    }
-                    AppButton {
-                        text: I18n.t(I18n.lang, "service.uninstall_btn");
-                        variant: "danger";
-                        size: "sm";
-                        icon: @image-url("../../assets/icons/trash.svg");
-                        enabled: !root.is_busy;
-                        clicked => { root.remove_clicked(); }
-                    }
-                }
-            }
-
-            if root.state == "running" : VerticalLayout {
-                spacing: 14px;
-                Text {
-                    text: I18n.t(I18n.lang, "service.running_desc_a") + root.chosen_item.id + I18n.t(I18n.lang, "service.running_desc_b");
-                    font-family: ThemePalette.font-sans;
-                    font-size: ThemePalette.fs-13;
-                    color: ThemePalette.text-2;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    AppButton {
-                        text: root.pending_op == "stop" ? I18n.t(I18n.lang, "service.stopping") : I18n.t(I18n.lang, "service.stop_btn");
-                        variant: "default";
-                        icon: @image-url("../../assets/icons/stop.svg");
-                        enabled: !root.is_busy;
-                        busy: root.pending_op == "stop";
-                        clicked => { root.stop_clicked(); }
-                    }
-                    AppButton {
-                        text: I18n.t(I18n.lang, "service.uninstall_btn");
-                        variant: "danger";
-                        size: "sm";
-                        icon: @image-url("../../assets/icons/trash.svg");
-                        enabled: !root.is_busy;
-                        clicked => { root.remove_clicked(); }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ── A single stat cell in the strip ──
-component Stat inherits Rectangle {
-    in property <string> label;
-    in property <string> value;
-    in property <color> value-color: ThemePalette.text;
-    in property <bool> last: false;
-    horizontal-stretch: 1;
-    background: transparent;
-    VerticalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        padding-top: 10px;
-        padding-bottom: 10px;
-        spacing: 6px;
-        alignment: center;
-        Text {
-            text: root.label;
-            font-family: ThemePalette.font-mono;
-            font-size: ThemePalette.fs-10;
-            color: ThemePalette.text-3;
-            letter-spacing: 1px;
-        }
-        Text {
-            text: root.value;
-            font-family: ThemePalette.font-mono;
-            font-size: ThemePalette.fs-14;
-            font-weight: 500;
-            color: root.value-color;
-            overflow: elide;
-        }
-    }
-    if !root.last : Rectangle {
-        x: parent.width - 1px;
-        width: 1px;
-        background: ThemePalette.divider;
-    }
-}
-
-// ── An install/update/folder action tile ──
-component ActionTile inherits Rectangle {
-    in property <image> icon;
-    in property <string> title;
-    in property <string> sub;
-    in property <bool> highlight: false;
+// ── Gothic hero power control ───────────────────────────────────────────────
+// A glowing accent halo, a thin accent ring and a dark inner disc. Lit while
+// the bypass runs (or a start/install/auto-engage transition is in flight).
+component PowerButton inherits Rectangle {
+    in property <bool> on: false;
+    in property <bool> busy: false;
     in property <bool> enabled: true;
     callback clicked();
-    horizontal-stretch: 1;
-    min-width: 0px;
-    preferred-width: 1px;
-    height: max(74px, tile-content.preferred-height);
-    border-radius: ThemePalette.r-12;
-    border-width: 1px;
-    border-color: root.highlight ? ThemePalette.accent-border : ThemePalette.border;
-    background: root.highlight
-        ? (ta.has-hover ? ThemePalette.surface-hover : ThemePalette.accent-surface)
-        : (ta.has-hover ? ThemePalette.surface-hover : ThemePalette.surface);
-    opacity: root.enabled ? 1.0 : 0.45;
-    animate background, border-color { duration: 120ms; }
 
-    tile-content := HorizontalLayout {
-        padding: 14px;
-        spacing: 12px;
-        VerticalLayout {
-            horizontal-stretch: 0;
-            alignment: center;
-            Rectangle {
-                width: 32px;
-                height: 32px;
-                border-radius: ThemePalette.r-8;
-                background: root.highlight ? ThemePalette.accent : ThemePalette.surface-2;
-                Icon {
-                    source: root.icon;
-                    size: 16px;
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    tint: root.highlight ? ThemePalette.accent-ink : ThemePalette.text-2;
-                }
-            }
+    width: 132px;
+    height: 132px;
+
+    // soft outer halo
+    Rectangle {
+        x: 0; y: 0;
+        width: 132px; height: 132px;
+        border-radius: 66px;
+        background: root.on ? ThemePalette.accent.transparentize(0.80) : transparent;
+        animate background { duration: 260ms; }
+    }
+    // glowing ring
+    Rectangle {
+        x: 9px; y: 9px;
+        width: 114px; height: 114px;
+        border-radius: 57px;
+        background: ThemePalette.surface;
+        border-width: 2px;
+        border-color: root.on
+            ? (ta.has-hover && root.enabled ? ThemePalette.accent-hover : ThemePalette.accent)
+            : (ta.has-hover && root.enabled ? ThemePalette.accent-border : ThemePalette.border-strong);
+        animate background, border-color { duration: 220ms; }
+    }
+    // inner disc
+    Rectangle {
+        x: 19px; y: 19px;
+        width: 94px; height: 94px;
+        border-radius: 47px;
+        background: root.on
+            ? (ta.pressed && root.enabled ? ThemePalette.accent
+                : ta.has-hover && root.enabled ? ThemePalette.accent.transparentize(0.84)
+                : ThemePalette.accent-surface)
+            : (ta.has-hover && root.enabled ? ThemePalette.surface-hover : ThemePalette.surface-2);
+        animate background { duration: 200ms; }
+
+        if root.busy : Spinner {
+            size: 34px;
+            tint: root.on ? ThemePalette.accent-text : ThemePalette.text-2;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
         }
-        VerticalLayout {
-            alignment: center;
-            spacing: 2px;
-            Text {
-                text: root.title;
-                font-family: ThemePalette.font-sans;
-                font-size: ThemePalette.fs-13;
-                font-weight: 600;
-                color: ThemePalette.text;
-                wrap: word-wrap;
-                max-height: 34px;
-                overflow: elide;
-            }
-            Text {
-                text: root.sub;
-                font-family: ThemePalette.font-mono;
-                font-size: ThemePalette.fs-11;
-                color: ThemePalette.text-3;
-                overflow: elide;
-            }
+        if !root.busy : Icon {
+            source: @image-url("../../assets/icons/power.svg");
+            size: 40px;
+            tint: root.on
+                ? (ta.pressed && root.enabled ? ThemePalette.accent-ink : ThemePalette.accent-text)
+                : (ta.has-hover && root.enabled ? ThemePalette.text : ThemePalette.text-3);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
         }
     }
     ta := TouchArea {
-        enabled: root.enabled;
         mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { if (root.enabled) { root.clicked(); } }
+    }
+}
+
+// ── Round control used by the three quick-action tiles ─────────────────────
+component RoundButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> on: false;
+    in property <bool> busy: false;
+    in property <bool> enabled: true;
+    in property <length> icon-size: 26px;
+    callback clicked();
+
+    width: 74px;
+    height: 74px;
+
+    Rectangle {
+        x: 0; y: 0;
+        width: 74px; height: 74px;
+        border-radius: 37px;
+        background: root.on ? ThemePalette.accent.transparentize(0.80) : transparent;
+        animate background { duration: 200ms; }
+    }
+    Rectangle {
+        x: 4px; y: 4px;
+        width: 66px; height: 66px;
+        border-radius: 33px;
+        background: root.on
+            ? ThemePalette.accent-surface
+            : (ta.has-hover && root.enabled ? ThemePalette.surface-hover : ThemePalette.surface-2);
+        border-width: 1.5px;
+        border-color: root.on
+            ? ThemePalette.accent
+            : (ta.has-hover && root.enabled ? ThemePalette.accent-border : ThemePalette.border-strong);
+        opacity: root.enabled || root.busy ? 1.0 : 0.5;
+        animate background, border-color, opacity { duration: 180ms; }
+
+        if root.busy : Spinner {
+            size: 24px;
+            tint: root.on ? ThemePalette.accent-text : ThemePalette.text-2;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        if !root.busy : Icon {
+            source: root.icon;
+            size: root.icon-size;
+            tint: root.on ? ThemePalette.accent-text
+                : (ta.has-hover && root.enabled ? ThemePalette.text : ThemePalette.text-2);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled && !root.busy;
+        mouse-cursor: root.enabled && !root.busy ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { if (root.enabled && !root.busy) { root.clicked(); } }
+    }
+}
+
+// ── One tile under the hero: 74px round control + centered caption ─────────
+component HomeTile inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> on: false;
+    in property <bool> busy: false;
+    in property <bool> enabled: true;
+    in property <bool> has-link: false;
+    in property <string> link-label;
+    in property <color> label-color: ThemePalette.text;
+    in property <color> link-color: ThemePalette.text-3;
+    callback clicked();
+    callback link_clicked();
+
+    width: 132px;
+    spacing: 8px;
+    alignment: start;
+
+    HorizontalLayout {
+        alignment: center;
+        RoundButton {
+            icon: root.icon;
+            on: root.on;
+            busy: root.busy;
+            enabled: root.enabled;
+            clicked => { root.clicked(); }
+        }
+    }
+    Text {
+        text: root.label;
+        horizontal-alignment: center;
+        font-family: ThemePalette.font-sans;
+        font-size: ThemePalette.fs-13;
+        font-weight: 500;
+        color: root.label-color;
+    }
+    if root.has-link : Text {
+        text: root.link-label;
+        horizontal-alignment: center;
+        font-family: ThemePalette.font-sans;
+        font-size: ThemePalette.fs-12;
+        color: link-ta.has-hover ? root.label-color : root.link-color;
+        link-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.link_clicked(); }
+        }
+    }
+}
+
+// ── One availability card (YouTube / Discord / Telegram / Cloudflare) ──────
+component ServiceCard inherits Rectangle {
+    in property <string> name;
+    in property <string> state;
+    in property <int> passed;
+    in property <int> total;
+    in property <bool> checking: false;
+    callback clicked();
+
+    property <image> logo:
+        root.name == "YouTube" ? @image-url("../../assets/icons/youtube.svg")
+        : root.name == "Discord" ? @image-url("../../assets/icons/discord.svg")
+        : root.name == "Telegram" ? @image-url("../../assets/icons/telegram-color.svg")
+        : @image-url("../../assets/icons/cloudflare.svg");
+    property <bool> known: root.state != "";
+    property <color> state-color:
+        root.state == "ok" ? ThemePalette.ok
+        : root.state == "partial" ? ThemePalette.warning
+        : root.state == "error" ? ThemePalette.danger
+        : ThemePalette.text-4;
+    property <string> state-label:
+        root.state == "ok" ? I18n.t(I18n.lang, "home.service_ok")
+        : root.state == "partial" ? I18n.t(I18n.lang, "home.service_partial")
+        : root.state == "error" ? I18n.t(I18n.lang, "home.service_error")
+        : root.checking ? I18n.t(I18n.lang, "home.probing")
+        : I18n.t(I18n.lang, "home.service_pending");
+
+    horizontal-stretch: 1;
+    min-width: 0px;
+    height: 82px;
+    border-radius: ThemePalette.r-12;
+    border-width: 1px;
+    border-color: ta.has-hover ? ThemePalette.border-strong : ThemePalette.border;
+    background: ta.has-hover ? ThemePalette.surface-hover : ThemePalette.surface;
+    animate background, border-color { duration: 140ms; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
-}
 
-// dl-row for the strategy-detail card
-component DetailRow inherits Rectangle {
-    in property <string> key;
-    in property <string> value;
-    in property <bool> last: false;
-    height: 33px;
     HorizontalLayout {
-        padding-top: 6px;
-        padding-bottom: 6px;
+        padding-left: 14px;
+        padding-right: 14px;
         spacing: 12px;
-        // Key keeps its natural width; the value takes the rest and elides,
-        // so a long value can never overrun the key label.
-        Text {
-            text: root.key;
-            horizontal-stretch: 0;
-            font-family: ThemePalette.font-mono;
-            font-size: ThemePalette.fs-11;
-            color: ThemePalette.text-3;
-            letter-spacing: 0.8px;
-            vertical-alignment: center;
-        }
-        Text {
-            text: root.value;
-            horizontal-stretch: 1;
-            font-family: ThemePalette.font-mono;
-            font-size: ThemePalette.fs-12;
-            color: ThemePalette.text;
-            vertical-alignment: center;
-            horizontal-alignment: right;
-            overflow: elide;
-        }
-    }
-    if !root.last : Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: ThemePalette.divider;
-    }
-}
-
-// ── A titled card wrapping one DPI-filter control (game filter / ipset) ──
-component FilterCard inherits Rectangle {
-    in property <image> icon;
-    in property <string> title;
-    in property <string> hint;
-    horizontal-stretch: 1;
-    background: ThemePalette.surface;
-    border-width: 1px;
-    border-color: ThemePalette.border;
-    border-radius: ThemePalette.r-16;
-    clip: true;
-    vertical-stretch: 0;
-    min-height: filter-content.preferred-height;
-    filter-content := VerticalLayout {
-        padding: 20px;
-        spacing: 16px;
         alignment: start;
-        // header: icon badge + title / hint
-        HorizontalLayout {
-            spacing: 12px;
-            VerticalLayout {
-                horizontal-stretch: 0;
-                alignment: start;
-                Rectangle {
-                    width: 32px;
-                    height: 32px;
-                    border-radius: ThemePalette.r-8;
-                    background: ThemePalette.surface-2;
-                    Icon {
-                        source: root.icon;
-                        size: 16px;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        tint: ThemePalette.text-2;
+
+        VerticalLayout {
+            alignment: center;
+            width: 36px;
+            horizontal-stretch: 0;
+            Image {
+                source: root.logo;
+                width: 36px;
+                height: 36px;
+                image-fit: contain;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            alignment: center;
+            spacing: 3px;
+            Text {
+                text: root.name;
+                font-family: ThemePalette.font-sans;
+                font-size: ThemePalette.fs-14;
+                font-weight: 600;
+                color: ThemePalette.text;
+                overflow: elide;
+            }
+            Text {
+                text: root.state-label;
+                font-family: ThemePalette.font-sans;
+                font-size: ThemePalette.fs-12;
+                color: root.state-color;
+                overflow: elide;
+                animate color { duration: 180ms; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: center;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    width: 7px;
+                    Rectangle {
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 3.5px;
+                        background: root.state-color;
+                        animate background { duration: 180ms; }
                     }
                 }
-            }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 2px;
-                alignment: center;
                 Text {
-                    text: root.title;
-                    font-family: ThemePalette.font-sans;
-                    font-size: ThemePalette.fs-14;
-                    font-weight: 600;
-                    color: ThemePalette.text;
-                }
-                Text {
-                    text: root.hint;
-                    font-family: ThemePalette.font-sans;
+                    text: root.known ? "\{root.passed}/\{root.total}" : "—";
+                    font-family: ThemePalette.font-mono;
                     font-size: ThemePalette.fs-12;
-                    color: ThemePalette.text-2;
-                    wrap: word-wrap;
+                    color: root.known ? ThemePalette.text-2 : ThemePalette.text-4;
                 }
             }
         }
-        @children
     }
 }
 
 export component HomePage inherits Rectangle {
+    in property <image> hero_background;
     in property <AppStatus> status;
     in property <StrategyItem> chosen_item;
     in property <bool> has_strategy;
     in property <bool> is_busy;
     in property <string> pending_op;
-    in property <bool> is_admin;
-    in property <int> strategy_count;
-    in property <string> app_version;
-    in property <int> uptime;
-    in-out property <string> game_filter;
-    in-out property <string> ipset_mode;
-    in property <int> ipset_lines;
-    in property <int> ipset_age_days: -1;
-    in property <bool> ipset_busy;
-    in property <string> ipset_msg;
-    in property <bool> ipset_ok: true;
-
-    in property <string> active_engine;
-    in property <string> start_engine;
     in property <string> scan_kind;
     in property <int> scan_index;
     in property <int> scan_total;
@@ -415,617 +297,553 @@ export component HomePage inherits Rectangle {
     in property <string> core_error;
     in property <float> download_progress: 0.0;
 
-    callback game_filter_changed(string);
-    callback ipset_mode_changed(string);
-    callback update_ipset_clicked();
-    callback start_clicked();
-    callback stop_clicked();
-    callback install_clicked();
-    callback check_update_clicked();
-    callback update_clicked();
-    callback open_folder_clicked();
-    callback pick_strategy_clicked();
-    callback refresh_clicked();
-    callback service_install_clicked();
-    callback service_start_clicked();
-    callback service_stop_clicked();
-    callback service_remove_clicked();
-    callback engage_clicked();
-    callback cancel_scan_clicked();
-    callback dismiss_error_clicked();
-    callback open_tester_clicked();
-    callback open_settings_clicked();
+    in property <bool> telegram_visible;
+    in property <bool> telegram_running;
+    in property <bool> telegram_busy;
 
-    property <bool> has-update: root.status.update_available;
-    property <bool> ipset-stale: root.installed && root.ipset_mode == "loaded" && root.ipset_age_days >= 14;
-    property <bool> scanning: root.scan_kind != "";
-    property <bool> installing: root.pending_op == "install";
-    property <bool> working: root.is_busy || root.pending_op != "";
+    in property <[MonitorTarget]> monitor_targets;
+    in property <bool> monitor_checking;
+    in property <string> monitor_checked_at;
+
+    // Live stats strip (real data from the backend).
+    in property <string> rx_total: "—";
+    in property <string> tx_total: "—";
+    in property <string> active_engine: "";
+    in property <int> uptime: 0;
+
+    callback power_clicked();
+    callback pick_strategy_clicked();
+    callback telegram_toggle_clicked();
+    callback monitor_clicked();
+    callback autopilot_clicked();
+    callback autopilot_configure_clicked();
+    callback probe_clicked();
+
     property <bool> running: root.status.running_mode != "None" && root.status.running_mode != "";
     property <bool> installed: root.status.installed;
-    property <bool> show-error: root.core_error != "" && !root.scanning && !root.working;
-    property <string> state-label:
+    property <bool> scanning: root.scan_kind != "";
+    property <bool> working: root.is_busy || root.pending_op != "";
+    property <bool> auto_scan: root.scan_kind == "auto";
+    // Power circle is lit while the bypass runs, while a start/install is in
+    // flight, and while the auto-engage scan is under way.
+    property <bool> power-on:
+        root.pending_op == "stop" ? false
+        : (root.running || root.pending_op == "start" || root.pending_op == "install" || root.auto_scan);
+    property <bool> power-busy: root.working || root.scan_kind != "";
+    property <bool> has-error: root.core_error != "";
+
+    property <string> state-text:
         root.scanning ? I18n.t(I18n.lang, "connection.scanning") :
-        root.installing ? I18n.t(I18n.lang, "connection.installing") + (root.start_engine != "" ? " · " + root.start_engine : "") :
         root.pending_op == "stop" ? I18n.t(I18n.lang, "connection.stopping") :
         root.pending_op == "start" ? I18n.t(I18n.lang, "connection.starting") :
-        root.working ? I18n.t(I18n.lang, "connection.busy") :
+        root.pending_op == "install" ? I18n.t(I18n.lang, "connection.installing") :
+        root.is_busy ? I18n.t(I18n.lang, "connection.busy") :
         root.running ? I18n.t(I18n.lang, "connection.active") :
-        root.show-error ? I18n.t(I18n.lang, "connection.error") :
         !root.installed ? I18n.t(I18n.lang, "connection.uninstalled") :
         I18n.t(I18n.lang, "connection.idle");
-    property <string> state-hint:
-        root.scanning ? I18n.t(I18n.lang, "connection.scan_hint") :
-        root.installing ? I18n.t(I18n.lang, "home.installing_hint") :
-        root.working ? I18n.t(I18n.lang, "connection.busy_hint") :
-        root.running ? I18n.t(I18n.lang, "connection.active_hint") :
-        root.show-error ? I18n.t(I18n.lang, "connection.error_hint") :
-        !root.installed ? I18n.t(I18n.lang, "home.hint_install") :
-        I18n.t(I18n.lang, root.has_strategy ? "home.hint_engage" : "home.hint_pick");
-    property <color> state-color:
-        root.scanning || root.working ? ThemePalette.info-text :
-        root.running ? ThemePalette.accent-text :
-        root.show-error ? ThemePalette.danger-text : ThemePalette.text;
+    property <string> subtitle: root.has-error ? root.core_error : root.state-text;
+    // The hero sits on dark artwork in both themes, so its status colours are
+    // fixed bright variants that stay legible on black.
+    property <bool> settled-running: root.running && !root.scanning && !root.is_busy && root.pending_op == "";
+    property <color> subtitle-color:
+        root.has-error ? #ff8b95
+        : root.settled-running ? #49e39e
+        : root.power-on ? #e5d8ff
+        : #b8accd;
+
+    property <bool> pick-enabled: !root.working && !root.scanning;
+    property <bool> autopilot-enabled: root.installed && !root.running && !root.working && !root.scanning;
+
+    // The picker and slider button sit on the dark hero artwork in both themes,
+    // so their glass fills/borders are fixed dark-violet variants.
+    property <color> glass-bg: ThemePalette.is-dark ? ThemePalette.surface.transparentize(0.12) : #211933;
+    property <color> glass-bg-hover: ThemePalette.is-dark ? ThemePalette.accent-surface.transparentize(0.12) : #372650;
+    property <color> glass-border: ThemePalette.is-dark ? ThemePalette.accent-border.transparentize(0.25) : #6e56a8;
+
+    property <int> download-percent: floor(min(1, max(0, root.download_progress)) * 100);
+
+    // Stats strip.
+    pure function pad2(n: int) -> string { return n < 10 ? "0\{n}" : "\{n}"; }
     property <int> up-h: floor(root.uptime / 3600);
     property <int> up-m: floor((root.uptime - root.up-h * 3600) / 60);
     property <int> up-s: root.uptime - root.up-h * 3600 - root.up-m * 60;
-    property <int> download-percent: floor(min(1, max(0, root.download_progress)) * 100);
-    pure function pad2(n: int) -> string { return n < 10 ? "0\{n}" : "\{n}"; }
+    property <string> uptime-text: root.pad2(root.up-h) + ":" + root.pad2(root.up-m) + ":" + root.pad2(root.up-s);
+    property <string> protocol-label:
+        root.active_engine == "" ? "—"
+        : root.active_engine == "winws2.exe" || root.active_engine == "winws2" ? "NFQW"
+        : root.active_engine == "winws.exe" || root.active_engine == "winws" ? "WinDivert"
+        : root.active_engine;
+    property <string> mode-label: root.has_strategy && root.chosen_item.alt != "" ? root.chosen_item.alt : (root.has_strategy ? root.chosen_item.pretty : "—");
 
     background: transparent;
+
     sv := ScrollView {
         viewport-width: sv.visible-width;
         HorizontalLayout {
             Rectangle { horizontal-stretch: 1; }
             VerticalLayout {
-                width: min(sv.visible-width, 1040px);
+                width: min(sv.visible-width, 1180px);
                 horizontal-stretch: 0;
-                padding-left: 28px;
-                padding-right: 28px;
+                padding-left: 24px;
+                padding-right: 24px;
                 padding-top: 24px;
-                padding-bottom: 32px;
-                spacing: 18px;
+                padding-bottom: 28px;
+                spacing: 16px;
                 alignment: start;
 
-                HorizontalLayout {
-                    spacing: 20px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 6px;
-                        Text {
-                            text: I18n.t(I18n.lang, "home.title");
-                            font-family: ThemePalette.font-sans;
-                            font-size: ThemePalette.fs-28;
-                            font-weight: 600;
-                            color: ThemePalette.text;
-                        }
-                        Text {
-                            text: I18n.t(I18n.lang, "home.subtitle");
-                            font-family: ThemePalette.font-sans;
-                            font-size: ThemePalette.fs-13;
-                            color: ThemePalette.text-3;
-                            wrap: word-wrap;
-                        }
+                // ── Hero: gothic backdrop + power, title, state, picker, tiles ──
+                Rectangle {
+                    height: 556px;
+                    border-radius: 20px;
+                    clip: true;
+                    background: #06040b;
+                    border-width: 1px;
+                    border-color: ThemePalette.accent-border.transparentize(0.35);
+
+                    Image {
+                        x: 0; y: 0;
+                        width: 100%; height: 100%;
+                        source: root.hero_background.width > 0
+                            ? root.hero_background
+                            : @image-url("../../assets/gothic-hero.png");
+                        image-fit: cover;
                     }
 
+                    VerticalLayout {
+                        x: 0; y: 0;
+                        width: 100%; height: 100%;
+                        padding-top: 26px;
+                        padding-bottom: 22px;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        alignment: center;
+                        spacing: 0px;
+
+                        HorizontalLayout {
+                            alignment: center;
+                            PowerButton {
+                                on: root.power-on;
+                                busy: root.power-busy;
+                                clicked => { root.power_clicked(); }
+                            }
+                        }
+                        Rectangle { height: 10px; }
+                        Text {
+                            text: "Zapret";
+                            horizontal-alignment: center;
+                            font-family: ThemePalette.font-display;
+                            font-size: 42px;
+                            font-weight: 600;
+                            letter-spacing: 0.5px;
+                            color: #f6f1ff;
+                        }
+                        Rectangle { height: 2px; }
+                        Text {
+                            text: root.subtitle;
+                            horizontal-alignment: center;
+                            font-family: ThemePalette.font-sans;
+                            font-size: ThemePalette.fs-14;
+                            font-weight: 600;
+                            color: root.subtitle-color;
+                            wrap: word-wrap;
+                            max-height: 40px;
+                            overflow: elide;
+                            animate color { duration: 180ms; }
+                        }
+                        if !root.has-error && root.scanning && root.scan_total > 0 : Text {
+                            text: root.scan_index > 0
+                                ? I18n.t(I18n.lang, "connection.progress_prefix") + " " + root.scan_index
+                                    + " " + I18n.t(I18n.lang, "connection.progress_of") + " " + root.scan_total
+                                : I18n.t(I18n.lang, "connection.baseline");
+                            horizontal-alignment: center;
+                            font-family: ThemePalette.font-mono;
+                            font-size: ThemePalette.fs-12;
+                            color: #cfc3e4;
+                        }
+                        if !root.has-error && !root.scanning && root.pending_op == "install" && root.download_percent > 0 : Text {
+                            text: "\{root.download-percent}%";
+                            horizontal-alignment: center;
+                            font-family: ThemePalette.font-mono;
+                            font-size: ThemePalette.fs-12;
+                            color: #cfc3e4;
+                        }
+                        Rectangle { height: 20px; }
+
+                        // Strategy picker: bordered capsule + sliders button.
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 10px;
+
+                            Rectangle {
+                                width: 336px;
+                                height: 58px;
+                                border-radius: 12px;
+                                border-width: 1px;
+                                border-color: pick-ta.has-hover && root.pick-enabled
+                                    ? ThemePalette.accent : root.glass-border;
+                                background: pick-ta.has-hover && root.pick-enabled
+                                    ? root.glass-bg-hover
+                                    : root.glass-bg;
+                                opacity: root.pick-enabled ? 1.0 : 0.55;
+                                animate background, border-color, opacity { duration: 140ms; }
+
+                                HorizontalLayout {
+                                    padding-left: 16px;
+                                    padding-right: 12px;
+                                    spacing: 10px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        alignment: center;
+                                        spacing: 1px;
+                                        Text {
+                                            text: I18n.t(I18n.lang, "home.strategy_label");
+                                            font-family: ThemePalette.font-sans;
+                                            font-size: ThemePalette.fs-11;
+                                            color: #b8accd;
+                                        }
+                                        Text {
+                                            text: root.has_strategy
+                                                ? root.chosen_item.display_name
+                                                : I18n.t(I18n.lang, "home.no_strategy");
+                                            font-family: ThemePalette.font-sans;
+                                            font-size: ThemePalette.fs-16;
+                                            font-weight: 600;
+                                            color: root.has_strategy ? #f6f1ff : #b8accd;
+                                            overflow: elide;
+                                        }
+                                    }
+                                    Icon {
+                                        source: @image-url("../../assets/icons/chevron-down.svg");
+                                        size: 16px;
+                                        tint: #b8accd;
+                                    }
+                                }
+                                pick-ta := TouchArea {
+                                    enabled: root.pick-enabled;
+                                    mouse-cursor: root.pick-enabled ? MouseCursor.pointer : MouseCursor.default;
+                                    clicked => { if (root.pick-enabled) { root.pick_strategy_clicked(); } }
+                                }
+                            }
+                            Rectangle {
+                                width: 58px;
+                                height: 58px;
+                                border-radius: 12px;
+                                border-width: 1px;
+                                border-color: sliders-ta.has-hover && root.pick-enabled
+                                    ? ThemePalette.accent : root.glass-border;
+                                background: sliders-ta.has-hover && root.pick-enabled
+                                    ? root.glass-bg-hover
+                                    : root.glass-bg;
+                                opacity: root.pick-enabled ? 1.0 : 0.55;
+                                animate background, border-color, opacity { duration: 140ms; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        Icon {
+                                            source: @image-url("../../assets/icons/sliders.svg");
+                                            size: 20px;
+                                            tint: sliders-ta.has-hover && root.pick-enabled ? ThemePalette.accent-text : #e5d8ff;
+                                        }
+                                    }
+                                }
+                                sliders-ta := TouchArea {
+                                    enabled: root.pick-enabled;
+                                    mouse-cursor: root.pick-enabled ? MouseCursor.pointer : MouseCursor.default;
+                                    clicked => { if (root.pick-enabled) { root.pick_strategy_clicked(); } }
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 24px; }
+
+                        // Quick tiles: Telegram (start + open), Monitor, Autopilot.
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 44px;
+
+                            if root.telegram_visible : HomeTile {
+                                icon: @image-url("../../assets/icons/telegram.svg");
+                                label: "Telegram";
+                                on: root.telegram_running;
+                                busy: root.telegram_busy;
+                                label-color: #f6f1ff;
+                                link-color: #b8accd;
+                                clicked => { root.telegram_toggle_clicked(); }
+                            }
+                            HomeTile {
+                                icon: @image-url("../../assets/icons/monitor.svg");
+                                label: I18n.t(I18n.lang, "home.tile_monitor");
+                                label-color: #f6f1ff;
+                                link-color: #b8accd;
+                                clicked => { root.monitor_clicked(); }
+                            }
+                            HomeTile {
+                                icon: @image-url("../../assets/icons/activity.svg");
+                                label: I18n.t(I18n.lang, "home.tile_autopilot");
+                                on: root.auto_scan;
+                                busy: root.auto_scan;
+                                enabled: root.autopilot-enabled || root.auto_scan;
+                                has-link: true;
+                                link-label: I18n.t(I18n.lang, "home.configure");
+                                label-color: #f6f1ff;
+                                link-color: #b8accd;
+                                clicked => { root.autopilot_clicked(); }
+                                link_clicked => { root.autopilot_configure_clicked(); }
+                            }
+                        }
+                    }
                 }
 
-                connection-card := Rectangle {
-                    height: connection-content.preferred-height;
-                    background: ThemePalette.surface;
+                // ── Service availability ──
+                Rectangle {
+                    border-radius: 18px;
                     border-width: 1px;
-                    border-color: root.running && !root.scanning && !root.working ? ThemePalette.accent-border : ThemePalette.border;
-                    border-radius: ThemePalette.r-16;
-                    connection-content := VerticalLayout {
-                        padding: 24px;
-                        spacing: 20px;
+                    border-color: ThemePalette.border;
+                    background: ThemePalette.surface.transparentize(0.35);
+
+                    VerticalLayout {
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        padding-top: 16px;
+                        padding-bottom: 18px;
+                        spacing: 14px;
                         alignment: start;
 
                         HorizontalLayout {
-                            spacing: 16px;
-                            VerticalLayout {
-                                horizontal-stretch: 0;
-                                alignment: start;
-                                Rectangle {
-                                    width: 44px;
-                                    height: 44px;
-                                    border-radius: ThemePalette.r-12;
-                                    background: root.scanning || root.working ? ThemePalette.info-soft
-                                        : root.running ? ThemePalette.accent-surface : ThemePalette.surface-2;
-                                    if root.scanning || root.working : Spinner {
-                                        size: 21px;
-                                        tint: root.state-color;
-                                        x: (parent.width - self.width) / 2;
-                                        y: (parent.height - self.height) / 2;
-                                    }
-                                    if !root.scanning && !root.working : Icon {
-                                        source: @image-url("../../assets/icons/shield.svg");
-                                        size: 22px;
-                                        tint: root.state-color;
-                                        x: (parent.width - self.width) / 2;
-                                        y: (parent.height - self.height) / 2;
-                                    }
-                                }
-                            }
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                spacing: 7px;
-                                Text {
-                                    text: root.state-label;
-                                    font-family: ThemePalette.font-sans;
-                                    font-size: ThemePalette.fs-22;
-                                    font-weight: 600;
-                                    color: root.state-color;
-                                    wrap: word-wrap;
-                                }
-                                Text {
-                                    text: root.state-hint;
-                                    font-family: ThemePalette.font-sans;
-                                    font-size: ThemePalette.fs-13;
-                                    color: ThemePalette.text-2;
-                                    wrap: word-wrap;
-                                }
-                                if !root.scanning && !root.installing && ((root.running && root.active_engine != "") || (!root.running && root.start_engine != "")) : Text {
-                                    text: root.running ? I18n.t(I18n.lang, "connection.active_engine") + " " + root.active_engine
-                                        : I18n.t(I18n.lang, "connection.selected_engine") + " " + root.start_engine;
-                                    font-family: ThemePalette.font-mono;
-                                    font-size: ThemePalette.fs-11;
-                                    color: ThemePalette.text-3;
-                                }
-                            }
-                        }
-
-                        if !root.scanning && root.installing && root.download_progress > 0 : VerticalLayout {
-                            spacing: 10px;
-                            Text {
-                                text: "\{root.download-percent}%";
-                                font-family: ThemePalette.font-mono;
-                                font-size: ThemePalette.fs-12;
-                                color: ThemePalette.info-text;
-                            }
-                            Rectangle {
-                                height: 4px;
-                                border-radius: ThemePalette.r-full;
-                                background: ThemePalette.surface-2;
-                                Rectangle {
-                                    x: 0px;
-                                    height: parent.height;
-                                    width: parent.width * min(1, max(0, root.download_progress));
-                                    border-radius: ThemePalette.r-full;
-                                    background: ThemePalette.info;
-                                }
-                            }
-                        }
-
-                        if root.scanning : VerticalLayout {
-                            spacing: 10px;
-                            if root.scan_index > 0 && root.scan_strategy != "" : Text {
-                                text: I18n.t(I18n.lang, "connection.scan_candidate") + " "
-                                    + root.scan_strategy;
-                                font-family: ThemePalette.font-sans;
-                                font-size: ThemePalette.fs-14;
-                                font-weight: 500;
-                                color: ThemePalette.text;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: root.scan_index <= 0 ? I18n.t(I18n.lang, "connection.baseline")
-                                    : I18n.t(I18n.lang, "connection.progress_prefix") + " " + root.scan_index
-                                        + " " + I18n.t(I18n.lang, "connection.progress_of") + " " + root.scan_total;
-                                font-family: ThemePalette.font-sans;
-                                font-size: ThemePalette.fs-13;
-                                color: ThemePalette.info-text;
-                                wrap: word-wrap;
-                            }
-                            if root.scan_total > 0 && root.scan_index > 0 : Rectangle {
-                                height: 4px;
-                                border-radius: ThemePalette.r-full;
-                                background: ThemePalette.surface-2;
-                                Rectangle {
-                                    x: 0px;
-                                    height: parent.height;
-                                    width: parent.width * min(1, root.scan_index * 1.0 / max(1, root.scan_total));
-                                    border-radius: ThemePalette.r-full;
-                                    background: ThemePalette.info;
-                                }
-                            }
-                        }
-
-                        if !root.scanning : HorizontalLayout {
-                            spacing: 16px;
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                spacing: 5px;
-                                Text {
-                                    text: I18n.t(I18n.lang, "connection.selected_strategy");
-                                    font-family: ThemePalette.font-sans;
-                                    font-size: ThemePalette.fs-12;
-                                    color: ThemePalette.text-3;
-                                }
-                                Text {
-                                    text: root.has_strategy ? root.chosen_item.display_name : I18n.t(I18n.lang, "home.no_strategy");
-                                    font-family: ThemePalette.font-sans;
-                                    font-size: ThemePalette.fs-14;
-                                    font-weight: 500;
-                                    color: root.has_strategy ? ThemePalette.text : ThemePalette.text-2;
-                                    overflow: elide;
-                                }
-                            }
+                            spacing: 8px;
                             VerticalLayout {
                                 alignment: center;
-                                AppButton {
-                                    text: I18n.t(I18n.lang, "connection.choose_strategy");
-                                    variant: "ghost";
-                                    size: "sm";
-                                    enabled: root.installed && !root.working;
-                                    clicked => { root.pick_strategy_clicked(); }
+                                horizontal-stretch: 0;
+                                Text {
+                                    text: I18n.t(I18n.lang, "home.services_title");
+                                    font-family: ThemePalette.font-sans;
+                                    font-size: ThemePalette.fs-16;
+                                    font-weight: 600;
+                                    color: ThemePalette.text;
                                 }
                             }
-                        }
-
-                        if root.show-error : Rectangle {
-                            height: error-content.preferred-height;
-                            background: ThemePalette.danger-soft;
-                            border-width: 1px;
-                            border-color: ThemePalette.danger-line;
-                            border-radius: ThemePalette.r-10;
-                            error-content := VerticalLayout {
-                                padding: 14px;
-                                spacing: 8px;
+                            if root.monitor_checked_at != "" : VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 0;
                                 Text {
-                                    text: root.core_error;
+                                    text: "· " + I18n.t(I18n.lang, "home.checked_prefix") + root.monitor_checked_at;
                                     font-family: ThemePalette.font-sans;
                                     font-size: ThemePalette.fs-12;
-                                    color: ThemePalette.danger-text;
-                                    wrap: word-wrap;
-                                    max-height: 96px;
-                                    overflow: elide;
+                                    color: ThemePalette.text-3;
                                 }
-                                HorizontalLayout {
-                                    alignment: end;
-                                    AppButton {
-                                        text: I18n.t(I18n.lang, "connection.dismiss_error");
-                                        size: "sm";
-                                        variant: "ghost";
-                                        icon: @image-url("../../assets/icons/close.svg");
-                                        clicked => { root.dismiss_error_clicked(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Rectangle {
+                                height: 34px;
+                                width: refresh-lay.preferred-width + 24px;
+                                border-radius: ThemePalette.r-8;
+                                border-width: 1px;
+                                border-color: refresh-ta.has-hover && !root.monitor_checking
+                                    ? ThemePalette.accent-border : ThemePalette.border;
+                                background: refresh-ta.has-hover && !root.monitor_checking
+                                    ? ThemePalette.surface-hover : ThemePalette.surface-2;
+                                opacity: root.monitor_checking ? 0.7 : 1.0;
+                                animate background, border-color, opacity { duration: 140ms; }
+
+                                refresh-lay := HorizontalLayout {
+                                    x: 0;
+                                    y: 0;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    alignment: center;
+                                    spacing: 8px;
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    if root.monitor_checking : Spinner {
+                                        size: 14px;
+                                        tint: ThemePalette.text-2;
                                     }
+                                    if !root.monitor_checking : Icon {
+                                        source: @image-url("../../assets/icons/refresh.svg");
+                                        size: 15px;
+                                        tint: ThemePalette.text-2;
+                                    }
+                                    Text {
+                                        text: I18n.t(I18n.lang, "home.refresh");
+                                        font-family: ThemePalette.font-sans;
+                                        font-size: ThemePalette.fs-13;
+                                        font-weight: 500;
+                                        color: ThemePalette.text;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                refresh-ta := TouchArea {
+                                    enabled: !root.monitor_checking;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.probe_clicked(); }
                                 }
                             }
                         }
 
                         HorizontalLayout {
                             spacing: 12px;
-                            AppButton {
-                                width: !root.scanning ? (connection-card.width - 60px) / 2 : connection-card.width - 48px;
-                                height: 48px;
-                                size: "lg";
-                                variant: root.scanning || root.running ? "default" : "primary";
-                                text: root.scanning ? I18n.t(I18n.lang, "connection.cancel")
-                                    : root.installing ? I18n.t(I18n.lang, "connection.installing")
-                                    : root.pending_op == "stop" ? I18n.t(I18n.lang, "connection.stopping")
-                                    : root.pending_op == "start" ? I18n.t(I18n.lang, "connection.starting")
-                                    : root.working ? I18n.t(I18n.lang, "connection.busy")
-                                    : root.running ? I18n.t(I18n.lang, "connection.stop")
-                                    : !root.installed ? I18n.t(I18n.lang, "home.btn_install")
-                                    : I18n.t(I18n.lang, root.has_strategy ? "connection.manual_start" : "connection.choose_strategy");
-                                icon: root.scanning || root.running ? @image-url("../../assets/icons/stop.svg")
-                                    : !root.installed ? @image-url("../../assets/icons/download.svg")
-                                    : !root.has_strategy ? @image-url("../../assets/icons/arrow-right.svg")
-                                    : @image-url("../../assets/icons/play.svg");
-                                enabled: root.scanning || !root.working;
-                                busy: root.working && !root.scanning;
-                                clicked => {
-                                    if root.scanning { root.cancel_scan_clicked(); }
-                                    else if root.running { root.stop_clicked(); }
-                                    else if !root.installed { root.install_clicked(); }
-                                    else if !root.has_strategy { root.pick_strategy_clicked(); }
-                                    else { root.start_clicked(); }
-                                }
-                            }
-                            if !root.scanning : AppButton {
-                                width: (connection-card.width - 60px) / 2;
-                                height: 48px;
-                                size: "lg";
-                                text: I18n.t(I18n.lang, "connection.connect");
-                                icon: @image-url("../../assets/icons/search.svg");
-                                enabled: root.installed && !root.working && !root.running;
-                                clicked => { root.engage_clicked(); }
-                            }
-                        }
-
-
-                        HorizontalLayout {
-                            height: 52px;
-                            Stat {
-                                label: I18n.t(I18n.lang, "home.uptime");
-                                value: root.running && !root.scanning ? root.pad2(root.up-h) + ":" + root.pad2(root.up-m) + ":" + root.pad2(root.up-s) : "—";
-                            }
-                            Stat {
-                                label: I18n.t(I18n.lang, "home.mode");
-                                value: root.scanning || root.working ? root.state-label : !root.running ? "—"
-                                    : root.status.running_mode == "WindowsService" ? I18n.t(I18n.lang, "home.mode_service") : I18n.t(I18n.lang, "home.mode_user");
-                            }
-                            Stat {
-                                label: I18n.t(I18n.lang, "home.pid");
-                                value: root.running && !root.scanning && root.status.winws_pid > 0 ? "\{root.status.winws_pid}" : "—";
-                                last: true;
+                            // First four targets: YouTube, Discord, Telegram, Cloudflare
+                            // (Google is the trailing entry in the monitor target list).
+                            for i in 4 : ServiceCard {
+                                horizontal-stretch: 1;
+                                name: root.monitor_targets[i].name;
+                                state: root.monitor_targets[i].state;
+                                passed: root.monitor_targets[i].successes;
+                                total: root.monitor_targets[i].samples.length;
+                                checking: root.monitor_checking;
+                                clicked => { root.monitor_clicked(); }
                             }
                         }
                     }
                 }
 
-                VerticalLayout {
-                    spacing: 0px;
-                    // Version metadata is secondary to the bypass action.
-                    Rectangle {
-                        height: 64px;
-                        background: transparent;
-                        HorizontalLayout {
-                            Stat { label: I18n.t(I18n.lang, "home.stat_app"); value: root.app_version; }
-                            Stat {
-                                label: I18n.t(I18n.lang, "home.stat_core");
-                                value: root.installed ? root.status.installed_version : I18n.t(I18n.lang, "common.not_installed");
-                                value-color: root.installed ? ThemePalette.text : ThemePalette.text-3;
-                            }
-                            Stat {
-                                label: I18n.t(I18n.lang, "home.stat_latest");
-                                value: (root.status.latest_version != "" ? root.status.latest_version : "—") + (root.has-update ? " ↑" : "");
-                                value-color: root.has-update ? ThemePalette.accent-text : ThemePalette.text;
-                            }
-                            Stat { label: I18n.t(I18n.lang, "home.stat_strategies"); value: "\{root.strategy_count}"; last: true; }
-                        }
-                    }
-                    Rectangle { height: 24px; }
+                // ── Bottom stats strip ──
+                Rectangle {
+                    height: 84px;
+                    border-radius: 18px;
+                    border-width: 1px;
+                    border-color: ThemePalette.border;
+                    background: ThemePalette.surface.transparentize(0.35);
 
-                    // ── SERVICE + STRATEGY ROW ──
                     HorizontalLayout {
-                        spacing: 16px;
+                        alignment: start;
+                        spacing: 0px;
 
-                        ServiceCard {
-                            horizontal-stretch: 14;
-                            status: root.status;
-                            is_busy: root.working || root.scanning;
-                            pending_op: root.pending_op;
-                            has_strategy: root.has_strategy;
-                            is_admin: root.is_admin;
-                            chosen_item: root.chosen_item;
-                            install_clicked => { root.service_install_clicked(); }
-                            start_clicked => { root.service_start_clicked(); }
-                            stop_clicked => { root.service_stop_clicked(); }
-                            remove_clicked => { root.service_remove_clicked(); }
-                        }
-
-                        // strategy detail
+                        // Трафик
                         Rectangle {
-                            horizontal-stretch: 10;
-                            background: ThemePalette.surface;
-                            border-width: 1px;
-                            border-color: ThemePalette.border;
-                            border-radius: ThemePalette.r-16;
-                            clip: true;
-                            vertical-stretch: 0;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
                             VerticalLayout {
-                                alignment: start;
-                                Rectangle {
-                                    height: 52px;
-                                    HorizontalLayout {
-                                        padding-left: 20px;
-                                        padding-right: 20px;
-                                        Text {
-                                            text: I18n.t(I18n.lang, "home.strategy_detail");
-                                            font-family: ThemePalette.font-sans;
-                                            font-size: ThemePalette.fs-14;
-                                            font-weight: 600;
-                                            color: ThemePalette.text;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-                                    Rectangle { y: parent.height - 1px; height: 1px; background: ThemePalette.divider; }
+                                padding-left: 20px;
+                                padding-right: 16px;
+                                alignment: center;
+                                spacing: 7px;
+                                Text {
+                                    text: I18n.t(I18n.lang, "home.stats_traffic");
+                                    font-family: ThemePalette.font-sans;
+                                    font-size: ThemePalette.fs-12;
+                                    color: ThemePalette.text-3;
                                 }
-                                VerticalLayout {
-                                    padding: 20px;
-                                    spacing: 0px;
-                                    Text {
-                                        text: !root.has_strategy ? I18n.t(I18n.lang, "home.hint_pick")
-                                            : root.chosen_item.description != "" ? root.chosen_item.description
-                                            : I18n.t(I18n.lang, "home.no_description");
-                                        font-family: ThemePalette.font-sans;
-                                        font-size: ThemePalette.fs-12;
-                                        color: ThemePalette.text-2;
-                                        wrap: word-wrap;
-                                    }
-                                    Rectangle { height: 12px; }
-                                    DetailRow { key: I18n.t(I18n.lang, "home.detail_id"); value: root.has_strategy ? root.chosen_item.id : "—"; }
-                                    DetailRow { key: I18n.t(I18n.lang, "home.detail_profile"); value: root.has_strategy ? root.chosen_item.pretty : "—"; }
-                                    DetailRow { key: I18n.t(I18n.lang, "home.detail_variant"); value: root.chosen_item.alt != "" ? root.chosen_item.alt : I18n.t(I18n.lang, "home.variant_default"); }
-                                    DetailRow { key: I18n.t(I18n.lang, "home.detail_core"); value: root.start_engine != "" ? root.start_engine : "—"; last: true; }
-                                    Rectangle { height: 12px; }
-                                    HorizontalLayout {
-                                        alignment: start;
-                                        AppButton {
-                                            text: I18n.t(I18n.lang, "home.change_strategy");
-                                            size: "sm";
-                                            icon: @image-url("../../assets/icons/strategies.svg");
-                                            enabled: root.installed && !root.working && !root.scanning;
-                                            clicked => { root.pick_strategy_clicked(); }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Rectangle { height: 16px; }
-
-                    // ── DPI FILTERS (game filter + ipset, side by side) ──
-                    HorizontalLayout {
-                        spacing: 16px;
-
-                        // GameFilter is absent from the macOS core.
-                        if !I18n.macos : FilterCard {
-                            icon: @image-url("../../assets/icons/gamepad.svg");
-                            title: I18n.t(I18n.lang, "common.game_filter");
-                            hint: root.installed
-                                ? I18n.t(I18n.lang, "home.game_filter_hint")
-                                : I18n.t(I18n.lang, "common.game_filter_hint_install");
-                            // A fixed-width Segmented placed directly in the card's
-                            // VerticalLayout would cap the whole card's max-width to its
-                            // own; wrapping it in a start-aligned row keeps it natural-
-                            // width yet lets the card fill its half of the row.
-                            HorizontalLayout {
-                                alignment: start;
-                                Segmented {
-                                    enabled: root.installed && !root.working && !root.scanning;
-                                    selected: root.game_filter;
-                                    options: [
-                                        { value: "off", label: I18n.t(I18n.lang, "common.gf_off") },
-                                        { value: "all", label: I18n.t(I18n.lang, "common.gf_all") },
-                                        { value: "tcp", label: I18n.t(I18n.lang, "common.gf_tcp") },
-                                        { value: "udp", label: I18n.t(I18n.lang, "common.gf_udp") },
-                                    ];
-                                    changed(v) => { root.game_filter = v; root.game_filter_changed(v); }
-                                }
-                            }
-                        }
-
-                        // ipset filter + update / staleness reminder
-                        FilterCard {
-                            icon: @image-url("../../assets/icons/shield.svg");
-                            title: I18n.t(I18n.lang, "settings.ipset_label");
-                            hint: root.installed
-                                ? I18n.t(I18n.lang, "home.ipset_hint")
-                                : I18n.t(I18n.lang, "common.game_filter_hint_install");
-                            HorizontalLayout {
-                                alignment: start;
-                                Segmented {
-                                    enabled: root.installed && !root.working && !root.scanning && root.ipset_mode != "unknown";
-                                    selected: root.ipset_mode;
-                                    options: [
-                                        { value: "loaded", label: I18n.t(I18n.lang, "settings.ipset_loaded") },
-                                        { value: "none", label: I18n.t(I18n.lang, "settings.ipset_none") },
-                                        { value: "any", label: I18n.t(I18n.lang, "settings.ipset_any") },
-                                    ];
-                                    changed(v) => { root.ipset_mode = v; root.ipset_mode_changed(v); }
-                                }
-                            }
-
-                            // update strip — turns into a warning-tinted nudge when the
-                            // loaded list is getting old.
-                            Rectangle {
-                                height: ipset-update-content.preferred-height;
-                                border-radius: ThemePalette.r-8;
-                                border-width: 1px;
-                                border-color: root.ipset-stale ? ThemePalette.warning : ThemePalette.border;
-                                background: root.ipset-stale ? ThemePalette.warning-soft : ThemePalette.surface-2;
-                                ipset-update-content := HorizontalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    padding-top: 10px;
-                                    padding-bottom: 10px;
-                                    spacing: 10px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: start;
                                     VerticalLayout {
                                         alignment: center;
+                                        horizontal-stretch: 0;
+                                        width: 15px;
                                         Icon {
-                                            source: root.ipset-stale
-                                                ? @image-url("../../assets/icons/warning.svg")
-                                                : @image-url("../../assets/icons/download.svg");
+                                            source: @image-url("../../assets/icons/download.svg");
                                             size: 14px;
-                                            tint: root.ipset-stale ? ThemePalette.warning-text : ThemePalette.text-3;
+                                            tint: ThemePalette.accent-text;
                                         }
                                     }
                                     Text {
-                                        horizontal-stretch: 1;
-                                        text: root.ipset_msg != "" ? root.ipset_msg
-                                            : root.ipset-stale ? I18n.t(I18n.lang, "home.ipset_stale_a") + root.ipset_age_days + I18n.t(I18n.lang, "home.ipset_stale_b")
-                                            : root.ipset_mode == "loaded" ? I18n.t(I18n.lang, "home.ipset_loaded_a") + root.ipset_lines + I18n.t(I18n.lang, "home.ipset_loaded_b")
-                                            : I18n.t(I18n.lang, "home.ipset_update_hint");
-                                        font-family: ThemePalette.font-sans;
-                                        font-size: ThemePalette.fs-12;
-                                        color: root.ipset_msg != "" ? (root.ipset_ok ? ThemePalette.text-2 : ThemePalette.danger-text)
-                                            : root.ipset-stale ? ThemePalette.warning-text
-                                            : ThemePalette.text-3;
+                                        text: root.rx_total;
+                                        font-family: ThemePalette.font-mono;
+                                        font-size: ThemePalette.fs-14;
+                                        color: ThemePalette.text;
                                         vertical-alignment: center;
-                                        wrap: word-wrap;
                                     }
+                                    Rectangle { width: 8px; }
                                     VerticalLayout {
                                         alignment: center;
-                                        AppButton {
-                                            text: root.ipset_busy ? I18n.t(I18n.lang, "settings.updating") : I18n.t(I18n.lang, "common.update");
-                                            size: "sm";
-                                            variant: root.ipset-stale ? "primary" : "default";
-                                            icon: @image-url("../../assets/icons/download.svg");
-                                            enabled: root.installed && !root.working && !root.scanning && !root.ipset_busy;
-                                            busy: root.ipset_busy;
-                                            clicked => { root.update_ipset_clicked(); }
+                                        horizontal-stretch: 0;
+                                        width: 15px;
+                                        Icon {
+                                            source: @image-url("../../assets/icons/upload.svg");
+                                            size: 14px;
+                                            tint: ThemePalette.ok;
                                         }
+                                    }
+                                    Text {
+                                        text: root.tx_total;
+                                        font-family: ThemePalette.font-mono;
+                                        font-size: ThemePalette.fs-14;
+                                        color: ThemePalette.text;
+                                        vertical-alignment: center;
+                                        overflow: elide;
                                     }
                                 }
                             }
                         }
-                    }
-
-                    Rectangle { height: 16px; }
-
-                    // ── ACTION GRID ──
-                    HorizontalLayout {
-                        spacing: 10px;
-                        ActionTile {
-                            icon: @image-url("../../assets/icons/download.svg");
-                            title: root.installed ? I18n.t(I18n.lang, "home.reinstall") : I18n.t(I18n.lang, "home.install");
-                            sub: root.installed ? I18n.t(I18n.lang, "home.redownload") : I18n.t(I18n.lang, "home.fetch_prefix") + (root.status.latest_version != "" ? root.status.latest_version : I18n.t(I18n.lang, "common.latest_word"));
-                            highlight: !root.installed;
-                            // Disabled while the bypass runs: replacing the install dir
-                            // with winws.exe locked would fail / corrupt the install.
-                            enabled: !root.working && !root.scanning && !root.running;
-                            clicked => { root.install_clicked(); }
-                        }
-                        ActionTile {
-                            icon: @image-url("../../assets/icons/refresh.svg");
-                            title: root.has-update ? I18n.t(I18n.lang, "home.update_available") : I18n.t(I18n.lang, "home.check_updates");
-                            sub: root.has-update ? root.status.installed_version + " → " + root.status.latest_version : I18n.t(I18n.lang, "home.core_updates_hint");
-                            highlight: root.has-update;
-                            enabled: !root.working && !root.scanning && !root.running;
-                            clicked => {
-                                if (root.has-update) { root.update_clicked(); }
-                                else { root.check_update_clicked(); }
+                        // Протокол
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            Rectangle { x: 0; y: 18px; width: 1px; height: parent.height - 36px; background: ThemePalette.divider; }
+                            VerticalLayout {
+                                padding-left: 20px;
+                                padding-right: 16px;
+                                alignment: center;
+                                spacing: 7px;
+                                Text {
+                                    text: I18n.t(I18n.lang, "home.stats_protocol");
+                                    font-family: ThemePalette.font-sans;
+                                    font-size: ThemePalette.fs-12;
+                                    color: ThemePalette.text-3;
+                                }
+                                Text {
+                                    text: root.protocol-label;
+                                    font-family: ThemePalette.font-mono;
+                                    font-size: ThemePalette.fs-14;
+                                    color: ThemePalette.text;
+                                    overflow: elide;
+                                }
                             }
                         }
-                        ActionTile {
-                            icon: @image-url("../../assets/icons/folder.svg");
-                            title: I18n.t(I18n.lang, "home.open_folder");
-                            sub: I18n.t(I18n.lang, "home.folder_hint");
-                            enabled: root.installed && !root.working && !root.scanning;
-                            clicked => { root.open_folder_clicked(); }
+                        // Время работы
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            Rectangle { x: 0; y: 18px; width: 1px; height: parent.height - 36px; background: ThemePalette.divider; }
+                            VerticalLayout {
+                                padding-left: 20px;
+                                padding-right: 16px;
+                                alignment: center;
+                                spacing: 7px;
+                                Text {
+                                    text: I18n.t(I18n.lang, "home.stats_uptime");
+                                    font-family: ThemePalette.font-sans;
+                                    font-size: ThemePalette.fs-12;
+                                    color: ThemePalette.text-3;
+                                }
+                                Text {
+                                    text: root.uptime-text;
+                                    font-family: ThemePalette.font-mono;
+                                    font-size: ThemePalette.fs-14;
+                                    color: ThemePalette.text;
+                                }
+                            }
                         }
-                    }
-
-                }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    AppButton {
-                        text: I18n.t(I18n.lang, "connection.test_strategies");
-                        icon: @image-url("../../assets/icons/search.svg");
-                        variant: "ghost";
-                        size: "sm";
-                        clicked => { root.open_tester_clicked(); }
-                    }
-                    AppButton {
-                        text: I18n.t(I18n.lang, "connection.settings");
-                        icon: @image-url("../../assets/icons/settings.svg");
-                        variant: "ghost";
-                        size: "sm";
-                        clicked => { root.open_settings_clicked(); }
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                    AppButton {
-                        text: I18n.t(I18n.lang, "home.refresh_status");
-                        icon: @image-url("../../assets/icons/refresh.svg");
-                        variant: "ghost";
-                        size: "sm";
-                        enabled: !root.working && !root.scanning;
-                        clicked => { root.refresh_clicked(); }
+                        // Режим
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            Rectangle { x: 0; y: 18px; width: 1px; height: parent.height - 36px; background: ThemePalette.divider; }
+                            VerticalLayout {
+                                padding-left: 20px;
+                                padding-right: 16px;
+                                alignment: center;
+                                spacing: 7px;
+                                Text {
+                                    text: I18n.t(I18n.lang, "home.stats_mode");
+                                    font-family: ThemePalette.font-sans;
+                                    font-size: ThemePalette.fs-12;
+                                    color: ThemePalette.text-3;
+                                }
+                                Text {
+                                    text: root.mode-label;
+                                    font-family: ThemePalette.font-mono;
+                                    font-size: ThemePalette.fs-14;
+                                    font-weight: 600;
+                                    color: root.has_strategy ? ThemePalette.accent-text : ThemePalette.text-4;
+                                    overflow: elide;
+                                }
+                            }
+                        }
                     }
                 }
             }

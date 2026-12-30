@@ -1,15 +1,15 @@
-use zapret_ui::contracts::{AuthorizationCancelled, Category, RuntimeStatus, Strategy};
-use zapret_ui::ports::{Runner, StrategyCatalog, StrategyTester};
-use zapret_ui::zapret::macos_bundle;
+use zapret_panel::contracts::{AuthorizationCancelled, Category, RuntimeStatus, Strategy};
+use zapret_panel::ports::{Runner, StrategyCatalog, StrategyTester};
+use zapret_panel::zapret::macos_bundle;
 // Exercise the macOS catalog on either host, without networking or elevation.
 pub mod contracts {
-    pub use zapret_ui::contracts::*;
+    pub use zapret_panel::contracts::*;
 }
 pub mod ports {
-    pub use zapret_ui::ports::*;
+    pub use zapret_panel::ports::*;
 }
 pub mod zapret {
-    pub use zapret_ui::zapret::macos_bundle;
+    pub use zapret_panel::zapret::macos_bundle;
 }
 #[path = "../src/zapret/macos/catalog.rs"]
 mod mac_catalog;
@@ -216,7 +216,7 @@ async fn declining_authorization_aborts_test_and_auto_engage_without_more_prompt
     )
     .unwrap();
     let tester =
-        zapret_ui::zapret::tester::ConnectivityTester::new(runner.clone(), temp.path().into());
+        zapret_panel::zapret::tester::ConnectivityTester::new(runner.clone(), temp.path().into());
     let candidates = || {
         (0..3)
             .map(|i| Strategy {

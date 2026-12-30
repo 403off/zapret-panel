@@ -216,7 +216,7 @@ impl Maintenance for ZapretMaintenance {
         let resp = self
             .client
             .get(IPSET_URL)
-            .header(USER_AGENT, "zapret-ui")
+            .header(USER_AGENT, "zapret-panel")
             .send()
             .await
             .context("downloading ipset list (raw.githubusercontent.com unreachable)")?;
@@ -247,7 +247,7 @@ impl Maintenance for ZapretMaintenance {
         let resp = self
             .client
             .get(HOSTS_URL)
-            .header(USER_AGENT, "zapret-ui")
+            .header(USER_AGENT, "zapret-panel")
             .send()
             .await
             .context("downloading hosts file (raw.githubusercontent.com unreachable)")?;

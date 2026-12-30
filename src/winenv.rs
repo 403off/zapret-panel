@@ -6,7 +6,7 @@ use std::os::windows::process::CommandExt;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_VALUE: &str = "zapret-ui";
+const RUN_VALUE: &str = "zapret-panel";
 const PERSONALIZE_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
 /// Enable or disable launching this exe at user logon (HKCU Run key).

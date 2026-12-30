@@ -3,6 +3,7 @@ import { I18n } from "../i18n.slint";
 import { AppButton } from "../components/button.slint";
 import { AppInput } from "../components/input.slint";
 import { StarToggle } from "../components/star.slint";
+import { Segmented } from "../components/segmented.slint";
 import { ListView } from "std-widgets.slint";
 
 export component StrategiesPage inherits Rectangle {
@@ -11,36 +12,56 @@ export component StrategiesPage inherits Rectangle {
     in property <string> selected_strategy;
     in property <bool> is_busy;
     in-out property <string> query;
+    in-out property <string> tab: "catalog";
 
     callback picked(StrategyItem);
     callback search_changed(string);
     callback toggle_favorite(string);
+    callback tab_changed(string);
 
     background: transparent;
     pure function pad2(n: int) -> string { return n < 10 ? "0\{n}" : "\{n}"; }
 
     HorizontalLayout {
+        Rectangle { horizontal-stretch: 1; }
         VerticalLayout {
             horizontal-stretch: 0;
             width: min(parent.width, 1044px);
             padding: 32px;
             spacing: 24px;
 
-            VerticalLayout {
-                spacing: 8px;
-                Text {
-                    text: I18n.t(I18n.lang, "strategies.title");
-                    font-family: ThemePalette.font-sans;
-                    font-size: ThemePalette.fs-28;
-                    font-weight: 600;
-                    color: ThemePalette.text;
+            HorizontalLayout {
+                spacing: 16px;
+                alignment: start;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    Text {
+                        text: I18n.t(I18n.lang, "strategies.title");
+                        font-family: ThemePalette.font-sans;
+                        font-size: ThemePalette.fs-28;
+                        font-weight: 600;
+                        color: ThemePalette.text;
+                    }
+                    Text {
+                        text: I18n.t(I18n.lang, "strategies.subtitle");
+                        font-family: ThemePalette.font-sans;
+                        font-size: ThemePalette.fs-13;
+                        color: ThemePalette.text-2;
+                        wrap: word-wrap;
+                    }
                 }
-                Text {
-                    text: I18n.t(I18n.lang, "strategies.subtitle");
-                    font-family: ThemePalette.font-sans;
-                    font-size: ThemePalette.fs-13;
-                    color: ThemePalette.text-2;
-                    wrap: word-wrap;
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    Segmented {
+                        selected: root.tab;
+                        options: [
+                            { value: "catalog", label: I18n.t(I18n.lang, "strategies.tab_catalog"), icon: @image-url("../../assets/icons/strategies.svg") },
+                            { value: "test", label: I18n.t(I18n.lang, "strategies.tab_test"), icon: @image-url("../../assets/icons/rocket.svg") },
+                        ];
+                        changed(v) => { root.tab = v; root.tab_changed(v); }
+                    }
                 }
             }
 
@@ -258,6 +279,6 @@ export component StrategiesPage inherits Rectangle {
                 }
             }
         }
-        Rectangle { }
+        Rectangle { horizontal-stretch: 1; }
     }
 }

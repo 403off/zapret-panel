@@ -5,7 +5,7 @@
 //! own. See `app::mod` for the callers and the elevation model overview.
 
 use std::ffi::OsStr;
-use std::os::windows::ffi::OsStrExt;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::ptr;
 
 pub(super) fn copy_to_clipboard(text: &str) -> anyhow::Result<()> {
@@ -58,6 +58,102 @@ pub(super) fn try_open_external(target: &str) -> bool {
         );
         result as isize > 32
     }
+}
+
+#[repr(C)]
+#[allow(non_snake_case)]
+struct OpenFileNameW {
+    lStructSize: u32,
+    hwndOwner: *mut std::ffi::c_void,
+    hInstance: *mut std::ffi::c_void,
+    lpstrFilter: *const u16,
+    lpstrCustomFilter: *mut u16,
+    nMaxCustFilter: u32,
+    nFilterIndex: u32,
+    lpstrFile: *mut u16,
+    nMaxFile: u32,
+    lpstrFileTitle: *mut u16,
+    nMaxFileTitle: u32,
+    lpstrInitialDir: *const u16,
+    lpstrTitle: *const u16,
+    Flags: u32,
+    nFileOffset: u16,
+    nFileExtension: u16,
+    lpstrDefExt: *const u16,
+    lCustData: isize,
+    lpfnHook: *mut std::ffi::c_void,
+    lpTemplateName: *const u16,
+    pvReserved: *mut std::ffi::c_void,
+    dwReserved: u32,
+    FlagsEx: u32,
+}
+
+#[link(name = "comdlg32")]
+extern "system" {
+    fn GetOpenFileNameW(ofn: *mut OpenFileNameW) -> i32;
+}
+
+/// Native Windows "Open image" dialog. Returns `None` when the user cancels.
+pub(super) fn pick_background_image(title: &str) -> Option<std::path::PathBuf> {
+    const OFN_EXPLORER: u32 = 0x0008_0000;
+    const OFN_FILEMUSTEXIST: u32 = 0x0000_1000;
+    const OFN_PATHMUSTEXIST: u32 = 0x0000_0800;
+    const OFN_NOCHANGEDIR: u32 = 0x0000_0008;
+    const OFN_HIDEREADONLY: u32 = 0x0000_0004;
+    const FILE_LEN: usize = 32_768;
+
+    let filter: Vec<u16> = [
+        "Images (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp)",
+        "*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp",
+        "All files (*.*)",
+        "*.*",
+    ]
+    .into_iter()
+    .flat_map(|part| part.encode_utf16().chain(Some(0)))
+    .chain(Some(0))
+    .collect();
+    let title: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+    let mut file = vec![0u16; FILE_LEN];
+    let mut ofn = OpenFileNameW {
+        lStructSize: std::mem::size_of::<OpenFileNameW>() as u32,
+        hwndOwner: ptr::null_mut(),
+        hInstance: ptr::null_mut(),
+        lpstrFilter: filter.as_ptr(),
+        lpstrCustomFilter: ptr::null_mut(),
+        nMaxCustFilter: 0,
+        nFilterIndex: 1,
+        lpstrFile: file.as_mut_ptr(),
+        nMaxFile: FILE_LEN as u32,
+        lpstrFileTitle: ptr::null_mut(),
+        nMaxFileTitle: 0,
+        lpstrInitialDir: ptr::null(),
+        lpstrTitle: title.as_ptr(),
+        Flags: OFN_EXPLORER
+            | OFN_FILEMUSTEXIST
+            | OFN_PATHMUSTEXIST
+            | OFN_NOCHANGEDIR
+            | OFN_HIDEREADONLY,
+        nFileOffset: 0,
+        nFileExtension: 0,
+        lpstrDefExt: ptr::null(),
+        lCustData: 0,
+        lpfnHook: ptr::null_mut(),
+        lpTemplateName: ptr::null(),
+        pvReserved: ptr::null_mut(),
+        dwReserved: 0,
+        FlagsEx: 0,
+    };
+    let accepted = unsafe { GetOpenFileNameW(&mut ofn) } != 0;
+    if !accepted {
+        return None;
+    }
+    let end = file.iter().position(|&c| c == 0).unwrap_or(file.len());
+    if end == 0 {
+        return None;
+    }
+    Some(std::path::PathBuf::from(std::ffi::OsString::from_wide(
+        &file[..end],
+    )))
 }
 
 /// Quote a single argument for a Windows command line so that the receiving
@@ -127,8 +223,8 @@ pub(super) fn relaunch_elevated(
             .unwrap_or(0);
         format!("{}-{}", std::process::id(), nanos)
     };
-    let result_file =
-        crate::zapret::paths::elevation_result_dir().join(format!("zapret-ui-elev-{nonce}.result"));
+    let result_file = crate::zapret::paths::elevation_result_dir()
+        .join(format!("zapret-panel-elev-{nonce}.result"));
 
     let mut args = vec![format!("--elevated-task={task}")];
     if let Some(strat) = strategy {
@@ -237,16 +333,4 @@ pub(super) fn relaunch_self_elevated() -> anyhow::Result<()> {
     }
 
     Ok(())
-}
-
-/// Relaunch the (freshly self-updated) binary at the original path, then let the
-/// caller exit. Uses a plain spawn — no elevation — and passes `--relaunch` so
-/// the new process retries the single-instance mutex while this one shuts down.
-pub(super) fn relaunch_after_update() -> anyhow::Result<()> {
-    let current_exe = std::env::current_exe()?;
-    std::process::Command::new(current_exe)
-        .arg("--relaunch")
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| anyhow::anyhow!("Failed to relaunch updated binary: {e}"))
 }

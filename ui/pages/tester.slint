@@ -2,6 +2,7 @@ import { ThemePalette, TestResultItem } from "../tokens.slint";
 import { I18n } from "../i18n.slint";
 import { AppButton } from "../components/button.slint";
 import { StarToggle } from "../components/star.slint";
+import { Segmented } from "../components/segmented.slint";
 import { ListView } from "std-widgets.slint";
 
 // ── One ranked result row ──
@@ -208,12 +209,15 @@ export component TesterPage inherits Rectangle {
     callback cancel_clicked();
     callback use_strategy(string);
     callback toggle_favorite(string);
+    in-out property <string> tab: "catalog";
+    callback tab_changed(string);
 
     background: transparent;
 
     property <bool> has-results: root.results.length > 0;
 
     HorizontalLayout {
+        Rectangle { horizontal-stretch: 1; }
         VerticalLayout {
             horizontal-stretch: 0;
             width: min(parent.width, 1044px);
@@ -221,22 +225,39 @@ export component TesterPage inherits Rectangle {
             spacing: 0px;
 
             // page-head
-            VerticalLayout {
-                spacing: 8px;
+            HorizontalLayout {
                 padding-bottom: 24px;
-                Text {
-                    text: I18n.t(I18n.lang, "tester.title");
-                    font-family: ThemePalette.font-sans;
-                    font-size: ThemePalette.fs-28;
-                    font-weight: 600;
-                    color: ThemePalette.text;
+                spacing: 16px;
+                alignment: start;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    Text {
+                        text: I18n.t(I18n.lang, "tester.title");
+                        font-family: ThemePalette.font-sans;
+                        font-size: ThemePalette.fs-28;
+                        font-weight: 600;
+                        color: ThemePalette.text;
+                    }
+                    Text {
+                        text: I18n.t(I18n.lang, "tester.subtitle");
+                        font-family: ThemePalette.font-sans;
+                        font-size: ThemePalette.fs-13;
+                        color: ThemePalette.text-2;
+                        wrap: word-wrap;
+                    }
                 }
-                Text {
-                    text: I18n.t(I18n.lang, "tester.subtitle");
-                    font-family: ThemePalette.font-sans;
-                    font-size: ThemePalette.fs-13;
-                    color: ThemePalette.text-2;
-                    wrap: word-wrap;
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    Segmented {
+                        selected: root.tab;
+                        options: [
+                            { value: "catalog", label: I18n.t(I18n.lang, "strategies.tab_catalog"), icon: @image-url("../../assets/icons/strategies.svg") },
+                            { value: "test", label: I18n.t(I18n.lang, "strategies.tab_test"), icon: @image-url("../../assets/icons/rocket.svg") },
+                        ];
+                        changed(v) => { root.tab = v; root.tab_changed(v); }
+                    }
                 }
             }
             // ── control card ──
@@ -462,6 +483,6 @@ export component TesterPage inherits Rectangle {
                 }
             }
         }
-        Rectangle { }
+        Rectangle { horizontal-stretch: 1; }
     }
 }

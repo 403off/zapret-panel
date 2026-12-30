@@ -13,14 +13,14 @@ body:
     attributes:
       label: Перед отправкой
       options:
-        - label: Я использую последнюю версию из [Releases](https://github.com/MelDxKviel/zapret-ui/releases/latest)
+        - label: Я использую последнюю доступную версию zapret-panel
           required: true
-        - label: Я поискал среди [существующих issue](https://github.com/MelDxKviel/zapret-ui/issues) и не нашёл дубликата
+        - label: Я проверил, что такая проблема ещё не описана
           required: true
   - type: input
     id: app-version
     attributes:
-      label: Версия zapret-ui
+      label: Версия zapret-panel
       description: Указана на вкладке «О программе» (About).
       placeholder: v1.2.3
     validations:
@@ -114,8 +114,8 @@ body:
       label: Логи
       description: |
         Вкладка «Логи» в приложении или файл:
-        Windows — %APPDATA%\zapret-ui\logs\app.log;
-        macOS — ~/Library/Application Support/zapret-ui/logs/app.log.
+        Windows — %APPDATA%\zapret-panel\logs\app.log;
+        macOS — ~/Library/Application Support/zapret-panel/logs/app.log.
         Удалите секреты и ссылки подключения Telegram перед отправкой.
         Текст будет отформатирован как код — обрамлять в ``` не нужно.
       render: text

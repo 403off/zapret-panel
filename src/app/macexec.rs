@@ -14,12 +14,6 @@ pub(super) fn try_open_external(target: &str) -> bool {
         .status()
         .is_ok_and(|status| status.success())
 }
-pub(super) fn relaunch_after_update() -> anyhow::Result<()> {
-    std::process::Command::new(std::env::current_exe()?)
-        .arg("--relaunch")
-        .spawn()?;
-    Ok(())
-}
 pub(super) fn copy_to_clipboard(text: &str) -> anyhow::Result<()> {
     use std::io::Write;
     let mut child = std::process::Command::new("/usr/bin/pbcopy")

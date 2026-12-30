@@ -126,7 +126,7 @@ pub fn focus_existing_window(_title: &str) {
         unreachable!()
     })();
     if let Err(err) = result {
-        eprintln!("Cannot activate the existing Zapret UI window: {err}");
+        eprintln!("Cannot activate the existing Zapret Panel window: {err}");
     }
 }
 

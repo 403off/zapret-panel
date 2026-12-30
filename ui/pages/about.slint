@@ -114,19 +114,15 @@ component AccentPill inherits Rectangle {
 export component AboutPage inherits Rectangle {
     in property <AppStatus> status;
     in property <string> app_version;
-    in property <string> repo_url;
-    // App self-update (zapret-ui itself).
-    in property <bool> app_has_update;
-    in property <string> app_latest_version;
-    in property <bool> app_update_downloading;
     callback open_url(string);
-    callback app_update_clicked();
+    callback open_author_group();
 
     background: transparent;
 
     sv := ScrollView {
         viewport-width: sv.visible-width;
         HorizontalLayout {
+            Rectangle { horizontal-stretch: 1; }
             VerticalLayout {
                 horizontal-stretch: 0;
                 width: min(sv.visible-width, 1040px);
@@ -189,7 +185,7 @@ export component AboutPage inherits Rectangle {
                                     spacing: 2px;
                                     alignment: center;
                                     Text {
-                                        text: "zapret-ui";
+                                        text: "Zapret Panel";
                                         font-family: ThemePalette.font-sans;
                                         font-size: ThemePalette.fs-22;
                                         font-weight: 600;
@@ -252,18 +248,6 @@ export component AboutPage inherits Rectangle {
                             Rectangle { height: 1px; background: ThemePalette.divider; }
                             Rectangle { height: 18px; }
                             AboutLink {
-                                icon: @image-url("../../assets/icons/github.svg");
-                                label: I18n.t(I18n.lang, "about.project_repo");
-                                url: root.repo_url;
-                                clicked(u) => { root.open_url(u); }
-                            }
-                            AboutLink {
-                                icon: @image-url("../../assets/icons/rocket.svg");
-                                label: I18n.t(I18n.lang, "about.release_notes");
-                                url: root.repo_url + "/releases";
-                                clicked(u) => { root.open_url(u); }
-                            }
-                            AboutLink {
                                 icon: @image-url("../../assets/icons/shield.svg");
                                 label: I18n.t(I18n.lang, "about.upstream");
                                 url: I18n.macos ? "https://github.com/Flowseal/zapret-mac-discord-youtube" : "https://github.com/Flowseal/zapret-discord-youtube";
@@ -274,6 +258,12 @@ export component AboutPage inherits Rectangle {
                                 label: I18n.t(I18n.lang, "about.how_it_works");
                                 url: I18n.macos ? "https://github.com/Flowseal/zapret-mac-discord-youtube#readme" : "https://github.com/Flowseal/zapret-discord-youtube#readme";
                                 clicked(u) => { root.open_url(u); }
+                            }
+                            AboutLink {
+                                icon: @image-url("../../assets/icons/telegram.svg");
+                                label: I18n.t(I18n.lang, "about.author_group");
+                                url: "";
+                                clicked(u) => { root.open_author_group(); }
                             }
                         }
                     }
@@ -322,9 +312,6 @@ export component AboutPage inherits Rectangle {
                                 }
                                 VRow {
                                     key: I18n.t(I18n.lang, "about.app_version");
-                                    // Stack the version pill, the "↑ latest" pill and the
-                                    // update button vertically (right-aligned) so a long
-                                    // version + update affordance can't overrun the card.
                                     VerticalLayout {
                                         spacing: 6px;
                                         alignment: center;
@@ -333,23 +320,6 @@ export component AboutPage inherits Rectangle {
                                         HorizontalLayout {
                                             alignment: end;
                                             AccentPill { text: root.app_version; }
-                                        }
-                                        if root.app_has_update : HorizontalLayout {
-                                            alignment: end;
-                                            AccentPill { text: "↑ " + root.app_latest_version; }
-                                        }
-                                        if root.app_has_update : HorizontalLayout {
-                                            alignment: end;
-                                            AppButton {
-                                                text: root.app_update_downloading
-                                                    ? I18n.t(I18n.lang, "update.downloading")
-                                                    : I18n.t(I18n.lang, "common.update");
-                                                variant: "primary";
-                                                size: "sm";
-                                                busy: root.app_update_downloading;
-                                                icon: @image-url("../../assets/icons/download.svg");
-                                                clicked => { root.app_update_clicked(); }
-                                            }
                                         }
                                     }
                                 }
@@ -450,7 +420,7 @@ export component AboutPage inherits Rectangle {
                     }
                 }
             }
-            Rectangle { }
+            Rectangle { horizontal-stretch: 1; }
         }
     }
 }

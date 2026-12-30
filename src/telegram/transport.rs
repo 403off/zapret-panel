@@ -19,7 +19,7 @@ use tokio::{
     time::{timeout, Instant},
 };
 use tokio_tungstenite::{
-    client_async_tls_with_config,
+    client_async_tls_with_config, client_async_with_config,
     tungstenite::{client::IntoClientRequest, protocol::WebSocketConfig, Message},
     Connector, MaybeTlsStream, WebSocketStream,
 };
@@ -155,6 +155,41 @@ impl Routes {
         })
     }
 
+    fn ws_config() -> WebSocketConfig {
+        WebSocketConfig::default()
+            .read_buffer_size(16 * 1024)
+            .write_buffer_size(0)
+            .max_message_size(Some(MAX_PACKET))
+            .max_frame_size(Some(MAX_PACKET))
+    }
+
+    /// Plain `ws://` connection used only as a relay fallback. Some networks
+    /// allow port 80 to Cloudflare relays while dropping port 443; the payload
+    /// is still the relay's end-to-end MTProto stream, never plaintext chats.
+    async fn connect_ws_plain(
+        &self,
+        domain: &str,
+        address: SocketAddr,
+        dials: &Semaphore,
+    ) -> Result<Ws> {
+        let _dial = dials.acquire().await?;
+        // Callers resolve hostnames with port 443; plain WS always uses port 80.
+        let socket = connect_tcp(SocketAddr::new(address.ip(), 80)).await?;
+        socket.set_nodelay(true)?;
+        let mut request = format!("ws://{domain}/apiws").into_client_request()?;
+        request.headers_mut().insert("Host", domain.parse()?);
+        request
+            .headers_mut()
+            .insert("Sec-WebSocket-Protocol", "binary".parse()?);
+        let (ws, _) = client_async_with_config(
+            request,
+            MaybeTlsStream::Plain(socket),
+            Some(Self::ws_config()),
+        )
+        .await?;
+        Ok(ws)
+    }
+
     async fn connect_ws(
         &self,
         domain: &str,
@@ -177,15 +212,10 @@ impl Routes {
         request
             .headers_mut()
             .insert("Sec-WebSocket-Protocol", "binary".parse()?);
-        let ws_config = WebSocketConfig::default()
-            .read_buffer_size(16 * 1024)
-            .write_buffer_size(0)
-            .max_message_size(Some(MAX_PACKET))
-            .max_frame_size(Some(MAX_PACKET));
         let (ws, _) = client_async_tls_with_config(
             request,
             socket,
-            Some(ws_config),
+            Some(Self::ws_config()),
             Some(Connector::Rustls(match mode {
                 TlsMode::Standard => self.tls.clone(),
                 TlsMode::WithoutSni => self.tls_without_sni.clone(),
@@ -302,12 +332,22 @@ impl Routes {
                         // Relays always authenticate their own DNS name using
                         // normal TLS. Dedicated permits keep blocked direct TCP
                         // attempts from starving the optional fallback.
-                        sockets.push(self.connect_ws(
-                            &domain,
-                            address,
-                            TlsMode::Standard,
-                            &relay.dials,
-                        ));
+                        sockets.push(
+                            self.connect_ws(&domain, address, TlsMode::Standard, &relay.dials)
+                                .boxed(),
+                        );
+                        // Hedge TLS with a plain-WebSocket attempt after a short
+                        // head start. Upstream does the same when a network
+                        // times out TLS to Cloudflare but still allows port 80.
+                        let plain_domain = domain.clone();
+                        sockets.push(
+                            async move {
+                                tokio::time::sleep(Duration::from_millis(450)).await;
+                                self.connect_ws_plain(&plain_domain, address, &relay.plain_dials)
+                                    .await
+                            }
+                            .boxed(),
+                        );
                     }
                     let mut last_error = anyhow::anyhow!("no resolved relay address");
                     while let Some(result) = sockets.next().await {
@@ -326,7 +366,7 @@ impl Routes {
             match result {
                 Ok(Ok(ws)) => {
                     relay.remember(id, base).await;
-                    tracing::info!("Telegram DC{dc}: connected through WSS relay (TLS verified)");
+                    tracing::info!("Telegram DC{dc}: connected through relay");
                     tracing::debug!("Telegram DC{dc}: relay {domain}");
                     return Some(ws);
                 }

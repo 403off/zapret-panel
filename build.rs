@@ -6,15 +6,12 @@ fn main() {
 
     // Display version, resolved at build time so releases and the About page
     // always agree without hand-editing Cargo.toml:
-    //   1. ZAPRET_UI_VERSION  — set by CI from the pushed git tag (source of truth)
-    //   2. `git describe`     — e.g. "v0.1.0-5-gabc123" for local/dev builds
-    //   3. CARGO_PKG_VERSION  — fallback when no git history (source tarballs)
-    println!("cargo:rerun-if-env-changed=ZAPRET_UI_VERSION");
-    println!("cargo:rerun-if-changed=.git/HEAD");
-    let raw = std::env::var("ZAPRET_UI_VERSION")
+    //   1. ZAPRET_PANEL_VERSION  - optional explicit release override
+    //   2. CARGO_PKG_VERSION     - Cargo.toml package version (source of truth)
+    println!("cargo:rerun-if-env-changed=ZAPRET_PANEL_VERSION");
+    let raw = std::env::var("ZAPRET_PANEL_VERSION")
         .ok()
         .filter(|v| !v.trim().is_empty())
-        .or_else(git_describe)
         .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
     let version = format!("v{}", raw.trim().trim_start_matches('v'));
     println!("cargo:rustc-env=APP_VERSION={version}");
@@ -58,6 +55,12 @@ fn embed_windows_resources(version: &str) {
     let numeric_version = windows_numeric_version(display_version);
     res.set("FileVersion", display_version);
     res.set("ProductVersion", display_version);
+    res.set("ProductName", "Zapret Panel");
+    res.set("FileDescription", "Zapret Panel");
+    res.set("CompanyName", "Zapret Panel");
+    res.set("LegalCopyright", "MIT License");
+    res.set("OriginalFilename", "zapret-panel.exe");
+    res.set("InternalName", "zapret-panel");
     res.set_version_info(winresource::VersionInfo::FILEVERSION, numeric_version);
     res.set_version_info(winresource::VersionInfo::PRODUCTVERSION, numeric_version);
     res.set_icon("assets/icon.ico");
@@ -86,22 +89,4 @@ fn windows_numeric_version(version: &str) -> u64 {
     parse(version)
         .or_else(|| parse(env!("CARGO_PKG_VERSION")))
         .expect("Cargo package version must fit Windows version fields")
-}
-
-/// `git describe --tags --always --dirty`, or `None` if git is unavailable
-/// (e.g. building from a source tarball with no `.git`).
-fn git_describe() -> Option<String> {
-    let out = std::process::Command::new("git")
-        .args(["describe", "--tags", "--always", "--dirty"])
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let s = String::from_utf8(out.stdout).ok()?.trim().to_string();
-    if s.is_empty() {
-        None
-    } else {
-        Some(s)
-    }
 }

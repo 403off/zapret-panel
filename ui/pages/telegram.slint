@@ -75,29 +75,36 @@ export component TelegramPage inherits Rectangle {
     changed settings-open => { if (root.settings-open) { root.load-draft(); } }
     init => { root.load-draft(); }
 
-    property <color> telegram-blue: ThemePalette.is-dark ? #62c5f4 : #1377a7;
-    property <color> telegram-surface: ThemePalette.is-dark ? #142b38 : #e9f4fb;
-    property <color> telegram-border: ThemePalette.is-dark ? #294959 : #bfddec;
+    // Follow the selected accent preset instead of hardcoding Telegram red.
+    property <color> telegram-accent: ThemePalette.accent-text;
+    property <color> telegram-surface: ThemePalette.accent-surface;
+    property <color> telegram-border: ThemePalette.accent-border;
 
     width: 100%; height: 100%;
     background: transparent;
     VerticalLayout {
         padding: 32px;
         spacing: 0px;
-        VerticalLayout {
+        HorizontalLayout {
             vertical-stretch: 0;
-            spacing: 6px;
-            padding-bottom: 24px;
-            Text {
-                text: I18n.t(I18n.lang, root.settings-open ? "telegram.settings_title" : "telegram.title");
-                font-family: ThemePalette.font-sans;
-                font-size: ThemePalette.fs-28;
-                font-weight: 600;
-                color: ThemePalette.text;
-            }
-            if root.settings-open : Caption {
-                text: I18n.t(I18n.lang, root.running ? "telegram.stop_to_edit" : "telegram.settings_hint");
-                font-size: ThemePalette.fs-13;
+            alignment: center;
+            VerticalLayout {
+                horizontal-stretch: 0;
+                width: 600px;
+                spacing: 6px;
+                padding-bottom: 24px;
+                Text {
+                    text: I18n.t(I18n.lang, root.settings-open ? "telegram.settings_title" : "telegram.title");
+                    font-family: ThemePalette.font-sans;
+                    font-size: ThemePalette.fs-28;
+                    font-weight: 600;
+                    color: ThemePalette.text;
+                    horizontal-alignment: left;
+                }
+                if root.settings-open : Caption {
+                    text: I18n.t(I18n.lang, root.running ? "telegram.stop_to_edit" : "telegram.settings_hint");
+                    font-size: ThemePalette.fs-13;
+                }
             }
         }
         sv := ScrollView {
@@ -169,7 +176,7 @@ export component TelegramPage inherits Rectangle {
                                         source: @image-url("../../assets/icons/telegram.svg");
                                         width: 32px;
                                         height: 32px;
-                                        colorize: root.telegram-blue;
+                                        colorize: root.telegram-accent;
                                     }
                                 }
                             }
@@ -209,14 +216,14 @@ export component TelegramPage inherits Rectangle {
                                                 width: 6px;
                                                 height: 6px;
                                                 border-radius: 3px;
-                                                background: root.running ? root.telegram-blue : ThemePalette.text-3;
+                                                background: root.running ? root.telegram-accent : ThemePalette.text-3;
                                             }
                                         }
                                         Text {
                                             text: "127.0.0.1:" + root.port;
                                             font-family: ThemePalette.font-mono;
                                             font-size: ThemePalette.fs-12;
-                                            color: root.running ? root.telegram-blue : ThemePalette.text-2;
+                                            color: root.running ? root.telegram-accent : ThemePalette.text-2;
                                             vertical-alignment: center;
                                         }
                                     }
@@ -228,7 +235,7 @@ export component TelegramPage inherits Rectangle {
                                 AppButton {
                                     width: min(sv.visible-width - 8px, 600px) - 56px;
                                     size: "lg";
-                                    variant: root.running ? "default" : "telegram";
+                                    variant: root.running ? "default" : "primary";
                                     text: I18n.t(I18n.lang, root.running ? "telegram.stop" : "telegram.start");
                                     icon: root.running ? @image-url("../../assets/icons/stop.svg") : @image-url("../../assets/icons/play.svg");
                                     busy: root.busy;
@@ -404,7 +411,7 @@ export component TelegramPage inherits Rectangle {
                                         alignment: start;
                                         AppButton {
                                             text: I18n.t(I18n.lang, "telegram.confirm");
-                                            variant: "telegram";
+                                            variant: "primary";
                                             enabled: !root.running;
                                             busy: root.busy;
                                             clicked => {
@@ -441,7 +448,7 @@ export component TelegramPage inherits Rectangle {
                 }
                 AppButton {
                     text: I18n.t(I18n.lang, "telegram.save");
-                    variant: "telegram";
+                    variant: "primary";
                     enabled: !root.running;
                     busy: root.busy;
                     clicked => {

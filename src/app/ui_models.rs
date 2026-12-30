@@ -60,7 +60,7 @@ pub(super) fn rebuild_strategies(ui: &MainWindow, catalog: &Arc<dyn StrategyCata
 /// Tracing lines look like `2026-06-10T14:23:45.123+03:00  INFO winws: …`.
 /// For display the timestamp is reduced to `HH:MM:SS` (it is already local
 /// time — see `log::init_logging`; the full date stays in app.log) and the
-/// `zapret_ui::…::module:` target is shortened to its last segment.
+/// `zapret_panel::…::module:` target is shortened to its last segment.
 fn parse_log_line(no: usize, raw: &str) -> LogLineItem {
     let mut rest = raw.trim_end();
     let mut timestamp = String::new();
@@ -97,7 +97,7 @@ fn parse_log_line(no: usize, raw: &str) -> LogLineItem {
         }
     }
 
-    // `zapret_ui::zapret::tester: …` → `tester: …`. Only for lines that came
+    // `zapret_panel::zapret::tester: …` → `tester: …`. Only for lines that came
     // from tracing (a level was parsed), so plain text is never mangled.
     let message = match rest.split_once(' ') {
         Some((head, tail)) if !level.is_empty() && head.ends_with(':') && head.contains("::") => {

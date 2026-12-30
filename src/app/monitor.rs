@@ -26,14 +26,16 @@ const ENDPOINTS: [(&str, &str, &str); 5] = [
     ),
     ("Telegram", "web.telegram.org", "https://web.telegram.org/"),
     (
-        "Google",
-        "www.google.com",
-        "https://www.google.com/generate_204",
-    ),
-    (
         "Cloudflare",
         "www.cloudflare.com",
         "https://www.cloudflare.com/cdn-cgi/trace",
+    ),
+    // Google stays last: the Home page renders the first four cards and the
+    // Monitor page lists all five in this order.
+    (
+        "Google",
+        "www.google.com",
+        "https://www.google.com/generate_204",
     ),
 ];
 const PROBES: u32 = 3;
@@ -254,7 +256,8 @@ pub(super) fn bind(ui: &MainWindow) {
     let weak = ui.as_weak();
     ui.on_monitor_sample(move || {
         let Some(ui) = weak.upgrade() else { return };
-        if ui.get_current_page() != "monitor"
+        let page = ui.get_current_page();
+        if (page != "monitor" && page != "home")
             || !ui.get_window_visible()
             || sampling.swap(true, Ordering::AcqRel)
         {
@@ -343,7 +346,7 @@ pub(super) fn bind(ui: &MainWindow) {
                 .timeout(Duration::from_secs(2))
                 .pool_max_idle_per_host(0)
                 .redirect(reqwest::redirect::Policy::limited(3))
-                .user_agent(concat!("zapret-ui/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("zapret-panel/", env!("CARGO_PKG_VERSION")))
                 .build();
             let results = futures_util::future::join_all(ENDPOINTS.map(|(name, host, url)| {
                 let client = &client;

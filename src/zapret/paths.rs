@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 /// Machine-wide, admin-only directory used for **service-mode** binaries:
-/// `%ProgramData%\zapret-ui\zapret`. The per-user `%APPDATA%` install dir is
+/// `%ProgramData%\zapret-panel\zapret`. The per-user `%APPDATA%` install dir is
 /// writable by the (unprivileged) user, so pointing a `LocalSystem` service at
 /// it would let that user swap `winws.exe` and gain code execution as SYSTEM.
 /// The elevated installer copies the install here and locks it down (see
@@ -19,7 +19,7 @@ fn program_data_root() -> PathBuf {
     std::env::var_os("ProgramData")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
-        .join("zapret-ui")
+        .join("zapret-panel")
 }
 
 #[cfg(windows)]

@@ -19,7 +19,7 @@ slint::slint! {
         // The tray has its own native appearance, independent of the window's
         // selected theme. Slint observes menu-bar appearance changes on macOS.
         icon: Palette.color-scheme == ColorScheme.light ? root.dark-icon : root.light-icon;
-        tooltip: "Zapret UI";
+        tooltip: "Zapret Panel";
         clicked => { root.open(); }
 
         Menu {

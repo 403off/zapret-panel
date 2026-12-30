@@ -92,7 +92,7 @@ pub fn init_logging(
 pub fn log_dir() -> std::path::PathBuf {
     crate::app_dirs::root()
         .map(|root| root.join("logs"))
-        .unwrap_or_else(|| std::env::temp_dir().join("zapret-ui/logs"))
+        .unwrap_or_else(|| std::env::temp_dir().join("zapret-panel/logs"))
 }
 
 #[cfg(test)]

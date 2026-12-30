@@ -82,7 +82,7 @@ impl GithubClient {
             let releases = self
                 .client
                 .get(format!("{WINDOWS_REPO}/releases.atom"))
-                .header(USER_AGENT, "zapret-ui-updater")
+                .header(USER_AGENT, "zapret-panel-updater")
                 .send()
                 .await?
                 .error_for_status()?
@@ -93,7 +93,7 @@ impl GithubClient {
             let assets = self
                 .client
                 .get(format!("{WINDOWS_REPO}/releases/expanded_assets/{tag}"))
-                .header(USER_AGENT, "zapret-ui-updater")
+                .header(USER_AGENT, "zapret-panel-updater")
                 .send()
                 .await?
                 .error_for_status()?
@@ -136,7 +136,7 @@ impl GithubClient {
             let body = self
                 .client
                 .get(format!("{REPO}/releases.atom"))
-                .header(USER_AGENT, "zapret-ui-updater")
+                .header(USER_AGENT, "zapret-panel-updater")
                 .send()
                 .await?
                 .error_for_status()?

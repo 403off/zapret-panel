@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject incomplete or corrupt Windows + macOS releases before publication."""
+"""Reject incomplete or corrupt Windows releases before publication."""
 
 import argparse
 import hashlib
@@ -7,9 +7,8 @@ from pathlib import Path
 
 
 PACKAGES = (
-    "zapret-ui.exe",
-    "zapret-ui-macos-arm64.zip",
-    "zapret-ui-macos-arm64.dmg",
+    "zapret-panel.exe",
+    "Zapret-Panel-Setup-1.0.0-x64.exe",
 )
 ASSETS = tuple(name for package in PACKAGES for name in (package, package + ".sha256"))
 
@@ -28,7 +27,7 @@ def verify(directory, reference=None):
     expected = set(ASSETS)
     if actual != expected:
         raise ValueError(
-            f"Expected exactly the six release assets; "
+            f"Expected exactly the four release assets; "
             f"missing={sorted(expected - actual)}, unexpected={sorted(actual - expected)}"
         )
     for name in ASSETS:
@@ -51,13 +50,13 @@ def verify(directory, reference=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--reference", type=Path, help="Compare uploaded bytes with checked CI assets")
+    parser.add_argument("--reference", type=Path, help="Compare uploaded bytes with local release assets")
     args = parser.parse_args()
     try:
         verify(args.directory, args.reference)
     except (OSError, ValueError) as error:
         parser.exit(1, f"Release validation failed: {error}\n")
-    print("Verified all six Windows + macOS release assets and SHA-256 checksums.")
+    print("Verified all four Windows release assets and SHA-256 checksums.")
 
 
 if __name__ == "__main__":

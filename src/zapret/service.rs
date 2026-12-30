@@ -60,6 +60,12 @@ const ERROR_SUCCESS: i32 = 0;
 const REG_SZ: u32 = 1;
 const REG_EXPAND_SZ: u32 = 2;
 
+/// Windows service name owned by this app.
+pub const SERVICE_NAME: &str = "zapret-panel";
+/// Service name used by upstream/pre-rename installs. Kept only so an owned
+/// legacy registration is migrated (replaced) instead of left running.
+const LEGACY_SERVICE_NAME: &str = "zapret";
+
 fn wide_null(s: &str) -> Vec<u16> {
     OsStr::new(s).encode_wide().chain(Some(0)).collect()
 }
@@ -305,8 +311,8 @@ pub(crate) fn core_dir_for_image(image: &Path) -> Option<&Path> {
 
 fn service_ownership_error(name: &str) -> anyhow::Error {
     anyhow::anyhow!(
-        "A different service named \"{}\" already exists and does not belong to zapret-ui. \
-         Remove it manually before managing zapret-ui service mode.",
+        "A different service named \"{}\" already exists and does not belong to zapret-panel. \
+         Remove it manually before managing zapret-panel service mode.",
         name
     )
 }
@@ -573,11 +579,11 @@ fn protected_app_root_for(dst: &Path) -> anyhow::Result<&Path> {
             parent
                 .file_name()
                 .and_then(OsStr::to_str)
-                .is_some_and(|name| name.eq_ignore_ascii_case("zapret-ui"))
+                .is_some_and(|name| name.eq_ignore_ascii_case("zapret-panel"))
         })
         .ok_or_else(|| {
             anyhow::anyhow!(
-                "Protected service directory must be inside the zapret-ui application directory"
+                "Protected service directory must be inside the zapret-panel application directory"
             )
         })
 }
@@ -895,12 +901,15 @@ fn split_service_command(image: &OsStr) -> anyhow::Result<(PathBuf, Vec<OsString
     Ok((executable, values))
 }
 
-fn snapshot_prior_service(owned_dirs: &[PathBuf]) -> anyhow::Result<Option<PreviousService>> {
+fn snapshot_prior_service(
+    service_name: &str,
+    owned_dirs: &[PathBuf],
+) -> anyhow::Result<Option<PreviousService>> {
     let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
         .map_err(|error| svc_err("OpenSCManager(snapshot prior)", error))?;
     let Some(service) = open_service_with_repair(
         &manager,
-        "zapret",
+        service_name,
         ServiceAccess::QUERY_STATUS | ServiceAccess::QUERY_CONFIG,
         owned_dirs,
         "OpenService(snapshot prior)",
@@ -908,15 +917,15 @@ fn snapshot_prior_service(owned_dirs: &[PathBuf]) -> anyhow::Result<Option<Previ
     else {
         return Ok(None);
     };
-    if !service_belongs_to_dirs("zapret", &service, owned_dirs)? {
-        return Err(service_ownership_error("zapret"));
+    if !service_belongs_to_dirs(service_name, &service, owned_dirs)? {
+        return Err(service_ownership_error(service_name));
     }
     let config = service
         .query_config()
         .map_err(|error| svc_err("QueryServiceConfig(snapshot prior)", error))?;
     let image = config.executable_path.as_os_str().to_os_string();
     if !service_image_belongs_to_dirs(&image, owned_dirs) {
-        return Err(service_ownership_error("zapret"));
+        return Err(service_ownership_error(service_name));
     }
     // Owned services are LocalSystem. A customized account password cannot be
     // read back; refuse destructive replacement when exact restoration is unsafe.
@@ -925,11 +934,11 @@ fn snapshot_prior_service(owned_dirs: &[PathBuf]) -> anyhow::Result<Option<Previ
             .account_name
             .as_ref()
             .is_none_or(|name| name.to_string_lossy().eq_ignore_ascii_case("LocalSystem")),
-        "Cannot safely replace a zapret service configured with a custom account"
+        "Cannot safely replace a {service_name} service configured with a custom account"
     );
     anyhow::ensure!(
         config.load_order_group.is_none(),
-        "Cannot safely replace a zapret service with a custom load-order group"
+        "Cannot safely replace a {service_name} service with a custom load-order group"
     );
     let (executable_path, launch_arguments) = split_service_command(&image)?;
     let was_running = service
@@ -939,7 +948,7 @@ fn snapshot_prior_service(owned_dirs: &[PathBuf]) -> anyhow::Result<Option<Previ
         != ServiceState::Stopped;
     Ok(Some(PreviousService {
         info: ServiceInfo {
-            name: OsString::from("zapret"),
+            name: OsString::from(service_name),
             display_name: config.display_name,
             service_type: config.service_type,
             start_type: config.start_type,
@@ -955,7 +964,28 @@ fn snapshot_prior_service(owned_dirs: &[PathBuf]) -> anyhow::Result<Option<Previ
     }))
 }
 
+fn snapshot_prior_services(
+    names: &[&str],
+    owned_dirs: &[PathBuf],
+) -> anyhow::Result<Vec<PreviousService>> {
+    let mut previous = Vec::new();
+    for (index, name) in names.iter().enumerate() {
+        match snapshot_prior_service(name, owned_dirs) {
+            Ok(Some(service)) => previous.push(service),
+            Ok(None) => {}
+            // A foreign service under a legacy name must not block installing
+            // our own service; leave it alone. A foreign service under our
+            // primary name is an ownership conflict and still aborts.
+            Err(_) if index > 0 => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(previous)
+}
+
 fn restore_prior_service(previous: &PreviousService, owned_dirs: &[PathBuf]) -> anyhow::Result<()> {
+    let name = previous.info.name.to_string_lossy();
+    let name = name.as_ref();
     anyhow::ensure!(
         previous.info.executable_path.is_file(),
         "Previous service executable is unavailable at {}",
@@ -968,7 +998,7 @@ fn restore_prior_service(previous: &PreviousService, owned_dirs: &[PathBuf]) -> 
     .map_err(|error| svc_err("OpenSCManager(restore prior)", error))?;
     let service = if let Some(service) = open_service_with_repair(
         &manager,
-        "zapret",
+        name,
         ServiceAccess::ALL_ACCESS,
         owned_dirs,
         "OpenService(restore prior)",
@@ -985,7 +1015,7 @@ fn restore_prior_service(previous: &PreviousService, owned_dirs: &[PathBuf]) -> 
         let service = manager
             .create_service(&previous.info, ServiceAccess::ALL_ACCESS)
             .map_err(|error| svc_err("CreateService(restore prior)", error))?;
-        repair_service_dacl_if_owned(&manager, "zapret", owned_dirs)?;
+        repair_service_dacl_if_owned(&manager, name, owned_dirs)?;
         service
     };
     if previous.was_running {
@@ -1014,22 +1044,32 @@ fn restore_prior_service(previous: &PreviousService, owned_dirs: &[PathBuf]) -> 
     Ok(())
 }
 
-/// Tear down a pre-existing "zapret" service that belongs to us —
+fn restore_prior_services(
+    previous: &[PreviousService],
+    owned_dirs: &[PathBuf],
+) -> anyhow::Result<()> {
+    for service in previous {
+        restore_prior_service(service, owned_dirs)?;
+    }
+    Ok(())
+}
+
+/// Tear down a pre-existing service called `service_name` that belongs to us —
 /// i.e. one whose ImagePath is a `winws.exe` inside any directory in
 /// `owned_dirs` (the user install dir and/or the protected machine dir). Stops
 /// it (releasing the winws.exe file lock) and deletes its SCM registration so a
 /// fresh install can re-create it without an ownership conflict.
 ///
-/// A "zapret" service that points somewhere else is left untouched and returns
+/// A same-named service that points somewhere else is left untouched and returns
 /// an ownership error. Stop, query and deletion failures abort replacement.
 /// Caller must be
 /// elevated (it's only ever reached from `install_service_protected`).
-fn remove_prior_zapret_service(owned_dirs: &[PathBuf]) -> anyhow::Result<()> {
+fn remove_prior_service(service_name: &str, owned_dirs: &[PathBuf]) -> anyhow::Result<()> {
     let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
         .map_err(|e| svc_err("OpenSCManager(remove prior)", e))?;
     let Some(service) = open_service_with_repair(
         &manager,
-        "zapret",
+        service_name,
         ServiceAccess::STOP
             | ServiceAccess::DELETE
             | ServiceAccess::QUERY_STATUS
@@ -1041,8 +1081,8 @@ fn remove_prior_zapret_service(owned_dirs: &[PathBuf]) -> anyhow::Result<()> {
         return Ok(());
     };
 
-    if !service_belongs_to_dirs("zapret", &service, owned_dirs)? {
-        return Err(service_ownership_error("zapret"));
+    if !service_belongs_to_dirs(service_name, &service, owned_dirs)? {
+        return Err(service_ownership_error(service_name));
     }
 
     stop_service_and_wait(&service)?;
@@ -1050,8 +1090,19 @@ fn remove_prior_zapret_service(owned_dirs: &[PathBuf]) -> anyhow::Result<()> {
         .delete()
         .map_err(|e| svc_err("DeleteService(remove prior)", e))?;
     drop(service);
-    wait_for_deletion(&manager, "zapret", std::time::Duration::from_secs(10))?;
-    tracing::info!("remove_prior: removed pre-existing zapret service");
+    wait_for_deletion(&manager, service_name, std::time::Duration::from_secs(10))?;
+    tracing::info!("remove_prior: removed pre-existing {service_name} service");
+    Ok(())
+}
+
+fn remove_prior_services(
+    previous: &[PreviousService],
+    owned_dirs: &[PathBuf],
+) -> anyhow::Result<()> {
+    for service in previous {
+        let name = service.info.name.to_string_lossy();
+        remove_prior_service(name.as_ref(), owned_dirs)?;
+    }
     Ok(())
 }
 
@@ -1157,19 +1208,20 @@ pub async fn install_service_protected(
         crate::zapret::paths::service_install_dir(),
         crate::zapret::paths::legacy_beta_service_dir(),
     ];
+    let prior_names = [SERVICE_NAME, LEGACY_SERVICE_NAME];
     // Validate both ownership and replacement files before deleting anything.
-    snapshot_prior_service(&owned_dirs)?;
+    snapshot_prior_services(&prior_names, &owned_dirs)?;
     let mut protected = stage_protected_dir(user_install_dir)?;
     let staged_result = resolve_service_strategy(user_install_dir, &protected, strategy_id)
         .and_then(|strategy| {
-            std::fs::write(protected.path.join(".zapret-ui-strategy"), &strategy.id)?;
+            std::fs::write(protected.path.join(".zapret-panel-strategy"), &strategy.id)?;
             Ok(())
         });
     if let Err(error) = staged_result {
         let _ = remove_dir_all_recovering(&protected.path, "Cleaning invalid service staging dir");
         return Err(error);
     }
-    let previous = match snapshot_prior_service(&owned_dirs) {
+    let previous = match snapshot_prior_services(&prior_names, &owned_dirs) {
         Ok(previous) => previous,
         Err(error) => {
             let _ =
@@ -1177,13 +1229,11 @@ pub async fn install_service_protected(
             return Err(error);
         }
     };
-    if let Err(error) = remove_prior_zapret_service(&owned_dirs) {
+    if let Err(error) = remove_prior_services(&previous, &owned_dirs) {
         let _ =
             remove_dir_all_recovering(&protected.path, "Cleaning unstopped service staging dir");
-        if let Some(previous) = &previous {
-            if let Err(restore) = restore_prior_service(previous, &owned_dirs) {
-                anyhow::bail!("{error:#}; previous service could not be restored: {restore:#}");
-            }
+        if let Err(restore) = restore_prior_services(&previous, &owned_dirs) {
+            anyhow::bail!("{error:#}; previous service could not be restored: {restore:#}");
         }
         return Err(error);
     }
@@ -1197,10 +1247,8 @@ pub async fn install_service_protected(
                 &protected.path,
                 "Cleaning unpromoted service staging dir",
             );
-            if let Some(previous) = &previous {
-                if let Err(restore) = restore_prior_service(previous, &owned_dirs) {
-                    anyhow::bail!("{error:#}; previous service could not be restored: {restore:#}");
-                }
+            if let Err(restore) = restore_prior_services(&previous, &owned_dirs) {
+                anyhow::bail!("{error:#}; previous service could not be restored: {restore:#}");
             }
             return Err(error);
         }
@@ -1218,16 +1266,14 @@ pub async fn install_service_protected(
     .await;
     if let Err(error) = install {
         // Never roll files back beneath a candidate that failed to stop.
-        if let Err(cleanup) = remove_prior_zapret_service(&owned_dirs) {
+        if let Err(cleanup) = remove_prior_service(SERVICE_NAME, &owned_dirs) {
             anyhow::bail!("{error:#}; cannot stop rejected service for rollback: {cleanup:#}; prior files retained at {backup:?}");
         }
         if let Err(rollback) = rollback_service_dir(&destination, backup.as_deref()) {
             anyhow::bail!("{error:#}; service file rollback failed: {rollback:#}");
         }
-        if let Some(previous) = &previous {
-            if let Err(restore) = restore_prior_service(previous, &owned_dirs) {
-                anyhow::bail!("{error:#}; previous service could not be restored: {restore:#}");
-            }
+        if let Err(restore) = restore_prior_services(&previous, &owned_dirs) {
+            anyhow::bail!("{error:#}; previous service could not be restored: {restore:#}");
         }
         return Err(error);
     }
@@ -1288,7 +1334,7 @@ impl WindowsServiceCtl {
         Self {
             install_dir,
             additional_owned_dirs: Vec::new(),
-            service_name: "zapret".to_string(),
+            service_name: SERVICE_NAME.to_string(),
         }
     }
 
@@ -1561,10 +1607,11 @@ impl ServiceCtl for WindowsServiceCtl {
         )
         .map_err(|e| svc_err("OpenSCManager(CREATE_SERVICE)", e))?;
 
-        // If a "zapret" service already exists, stop and delete it first — otherwise
-        // create_service fails with ERROR_SERVICE_EXISTS. But only if it's *ours*:
-        // refuse to touch a same-named service that points somewhere else, so we
-        // never tear down an unrelated service that happens to be called "zapret".
+        // If a service with our name already exists, stop and delete it first —
+        // otherwise create_service fails with ERROR_SERVICE_EXISTS. But only if
+        // it's *ours*: refuse to touch a same-named service that points somewhere
+        // else, so we never tear down an unrelated service that happens to share
+        // the name.
         if let Some(existing) = open_service_with_repair(
             &manager,
             &self.service_name,
@@ -1876,7 +1923,7 @@ impl ServiceCtl for WindowsServiceCtl {
         }
         let image = service_executable(&self.service_name, &service).ok()?;
         let strategy =
-            std::fs::read_to_string(core_dir_for_image(&image)?.join(".zapret-ui-strategy"))
+            std::fs::read_to_string(core_dir_for_image(&image)?.join(".zapret-panel-strategy"))
                 .ok()?;
         Some(strategy.trim().into())
     }
@@ -1926,7 +1973,11 @@ mod tests {
         std::fs::create_dir_all(&destination).unwrap();
         std::fs::create_dir_all(&stage).unwrap();
         std::fs::write(destination.join("winws2.exe"), "previous executable").unwrap();
-        std::fs::write(destination.join(".zapret-ui-strategy"), "zapret2:previous").unwrap();
+        std::fs::write(
+            destination.join(".zapret-panel-strategy"),
+            "zapret2:previous",
+        )
+        .unwrap();
         std::fs::write(stage.join("winws2.exe"), "rejected executable").unwrap();
         let backup = promote_service_dir_retaining(&stage, &destination, |from, to| {
             std::fs::rename(from, to)
@@ -1942,7 +1993,7 @@ mod tests {
             "previous executable"
         );
         assert_eq!(
-            std::fs::read_to_string(destination.join(".zapret-ui-strategy")).unwrap(),
+            std::fs::read_to_string(destination.join(".zapret-panel-strategy")).unwrap(),
             "zapret2:previous"
         );
         assert!(!backup.unwrap().exists());
@@ -1950,12 +2001,12 @@ mod tests {
 
     #[test]
     fn protected_parent_is_the_app_directory_never_program_data() {
-        let dst = Path::new(r"C:\ProgramData\zapret-ui\zapret2");
+        let dst = Path::new(r"C:\ProgramData\zapret-panel\zapret2");
         assert_eq!(
             protected_app_root_for(dst).unwrap(),
-            Path::new(r"C:\ProgramData\zapret-ui")
+            Path::new(r"C:\ProgramData\zapret-panel")
         );
-        for invalid in [r"C:\ProgramData\zapret2", r"C:\ProgramData\zapret-ui"] {
+        for invalid in [r"C:\ProgramData\zapret2", r"C:\ProgramData\zapret-panel"] {
             assert!(protected_app_root_for(Path::new(invalid)).is_err());
         }
     }
@@ -2005,12 +2056,12 @@ mod tests {
     #[test]
     fn service_rollback_command_preserves_quoted_paths_and_argv() {
         let image = OsStr::new(
-            r#""C:\ProgramData\zapret-ui\zapret2\bin\winws2.exe" "--lua-init=@C:\core lua\zapret-lib.lua" "--hostlist=C:\user lists\test.txt" --new"#,
+            r#""C:\ProgramData\zapret-panel\zapret2\bin\winws2.exe" "--lua-init=@C:\core lua\zapret-lib.lua" "--hostlist=C:\user lists\test.txt" --new"#,
         );
         let (executable, args) = split_service_command(image).unwrap();
         assert_eq!(
             executable,
-            PathBuf::from(r"C:\ProgramData\zapret-ui\zapret2\bin\winws2.exe")
+            PathBuf::from(r"C:\ProgramData\zapret-panel\zapret2\bin\winws2.exe")
         );
         assert_eq!(
             args,
@@ -2024,29 +2075,29 @@ mod tests {
 
     #[test]
     fn service_image_ownership_respects_path_boundaries() {
-        let owned = vec![PathBuf::from(r"C:\ProgramData\zapret-ui\zapret")];
+        let owned = vec![PathBuf::from(r"C:\ProgramData\zapret-panel\zapret")];
         assert!(service_image_belongs_to_dirs(
-            OsStr::new(r#""C:\ProgramData\zapret-ui\zapret\bin\winws.exe" --wf-tcp=80"#),
+            OsStr::new(r#""C:\ProgramData\zapret-panel\zapret\bin\winws.exe" --wf-tcp=80"#),
             &owned,
         ));
         assert!(!service_image_belongs_to_dirs(
-            OsStr::new(r#""C:\ProgramData\zapret-ui\zapret2\bin\winws.exe" --wf-tcp=80"#),
+            OsStr::new(r#""C:\ProgramData\zapret-panel\zapret2\bin\winws.exe" --wf-tcp=80"#),
             &owned,
         ));
     }
 
     #[test]
     fn service_image_accepts_zapret2_only_inside_owned_directories() {
-        let owned = vec![PathBuf::from(r"C:\ProgramData\zapret-ui\zapret2")];
+        let owned = vec![PathBuf::from(r"C:\ProgramData\zapret-panel\zapret2")];
         assert!(service_image_belongs_to_dirs(
             OsStr::new(
-                r#""C:\ProgramData\zapret-ui\zapret2\bin\winws2.exe" --lua-init=@C:\protected\init.lua"#
+                r#""C:\ProgramData\zapret-panel\zapret2\bin\winws2.exe" --lua-init=@C:\protected\init.lua"#
             ),
             &owned,
         ));
         for image in [
-            r#""C:\ProgramData\zapret-ui\zapret2-other\bin\winws2.exe""#,
-            r#""C:\ProgramData\zapret-ui\zapret2\bin\other.exe""#,
+            r#""C:\ProgramData\zapret-panel\zapret2-other\bin\winws2.exe""#,
+            r#""C:\ProgramData\zapret-panel\zapret2\bin\other.exe""#,
         ] {
             assert!(!service_image_belongs_to_dirs(OsStr::new(image), &owned));
         }
@@ -2054,16 +2105,16 @@ mod tests {
 
     #[test]
     fn dacl_repair_requires_a_winws_image_in_an_owned_directory() {
-        let owned = [PathBuf::from(r"C:\ProgramData\zapret-ui\zapret")];
+        let owned = [PathBuf::from(r"C:\ProgramData\zapret-panel\zapret")];
         assert!(require_owned_image(
             "zapret",
-            OsStr::new(r#""C:\ProgramData\zapret-ui\zapret\bin\winws.exe" --wf-tcp=80"#),
+            OsStr::new(r#""C:\ProgramData\zapret-panel\zapret\bin\winws.exe" --wf-tcp=80"#),
             &owned,
         )
         .is_ok());
         for image in [
             r#""C:\other-app\winws.exe" --wf-tcp=80"#,
-            r#""C:\ProgramData\zapret-ui\zapret\other.exe" --wf-tcp=80"#,
+            r#""C:\ProgramData\zapret-panel\zapret\other.exe" --wf-tcp=80"#,
             "",
         ] {
             assert!(require_owned_image("zapret", OsStr::new(image), &owned).is_err());

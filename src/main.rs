@@ -4,12 +4,12 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 #[cfg(windows)]
-use zapret_ui::ports;
-use zapret_ui::{app, config, log, notify, selfupdate, single_instance, state, telegram, zapret};
+use zapret_panel::ports;
+use zapret_panel::{app, config, log, notify, single_instance, state, telegram, zapret};
 
 use std::sync::Arc;
 use tokio::sync::broadcast;
-use zapret_ui::contracts::UiEvent;
+use zapret_panel::contracts::UiEvent;
 
 #[cfg(windows)]
 #[derive(Default)]
@@ -128,7 +128,7 @@ fn lock_elevation_result_dir(dir: &std::path::Path) -> anyhow::Result<()> {
 #[cfg(windows)]
 fn valid_elevated_result_path(path: &std::path::Path, nonce: &str) -> bool {
     let expected_dir = zapret::paths::elevation_result_dir();
-    let expected_file = format!("zapret-ui-elev-{nonce}.result");
+    let expected_file = format!("zapret-panel-elev-{nonce}.result");
     path.parent() == Some(expected_dir.as_path())
         && path.file_name().and_then(|n| n.to_str()) == Some(expected_file.as_str())
 }
@@ -187,7 +187,7 @@ async fn main() -> anyhow::Result<()> {
         // Upstream PF explicitly excludes root traffic. Elevating the GUI
         // would make its connectivity tests bypass the engine entirely.
         if unsafe { geteuid() } == 0 {
-            anyhow::bail!("Run Zapret UI as your normal macOS user, without sudo. Core operations request administrator permission separately.");
+            anyhow::bail!("Run Zapret Panel as your normal macOS user, without sudo. Core operations request administrator permission separately.");
         }
     }
     #[cfg(windows)]
@@ -220,7 +220,7 @@ async fn main() -> anyhow::Result<()> {
         std::env::var("USERDOMAIN").unwrap_or_default(),
         std::env::var("USERNAME").unwrap_or_default()
     );
-    let mutex_name = format!("Local\\zapret-ui-single-instance-mutex-{user_scope}");
+    let mutex_name = format!("Local\\zapret-panel-single-instance-mutex-{user_scope}");
     let relaunched = std::env::args().any(|a| a == "--relaunch");
     let instance = if relaunched {
         let mut acquired = None;
@@ -238,14 +238,31 @@ async fn main() -> anyhow::Result<()> {
     let _instance = match instance {
         Some(inst) => inst,
         None => {
-            single_instance::focus_existing_window("zapret-ui");
+            #[cfg(windows)]
+            {
+                // Wake the running instance so it restores its own window via
+                // Slint (`ui.show()`); a raw Win32 ShowWindow from here would
+                // reveal a blank, unresponsive frame if the primary had hidden
+                // its window to the tray. The event is created before the UI
+                // warms up; retry briefly in case of an early second launch.
+                let name = single_instance::show_event_name();
+                for _ in 0..40 {
+                    if single_instance::signal_show_window(&name) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+            }
+            #[cfg(not(windows))]
+            single_instance::focus_existing_window("Zapret Panel");
             std::process::exit(0);
         }
     };
 
-    // Clean up the binary left behind by a previous self-update (it can't delete
-    // itself while still mapped, so the successor removes it on next launch).
-    selfupdate::cleanup_old_binary();
+    // Keep the show event alive for this instance's lifetime so later launches
+    // can signal it even before the listener in `App::run` is attached.
+    #[cfg(windows)]
+    let _show_event = single_instance::ShowEvent::new(&single_instance::show_event_name()).ok();
 
     // Register our notification identity so bypass start/stop toasts render
     // under the app's name (and appear at all).
@@ -274,7 +291,7 @@ async fn main() -> anyhow::Result<()> {
         .build()?;
     let github_client = zapret::github::GithubClient::new(client.clone(), None);
 
-    let installer: Arc<dyn zapret_ui::ports::Installer> = Arc::new(
+    let installer: Arc<dyn zapret_panel::ports::Installer> = Arc::new(
         zapret::installer::ZapretInstaller::new(install_dir.clone(), github_client),
     );
     #[cfg(target_os = "macos")]
@@ -285,7 +302,7 @@ async fn main() -> anyhow::Result<()> {
     let (runner, service_ctl) = (runtime.runner, runtime.service);
     #[cfg(target_os = "macos")]
     let service_ctl = Arc::new(zapret::service::MacServiceCtl::new(install_dir.clone()));
-    let catalog: Arc<dyn zapret_ui::ports::StrategyCatalog> = Arc::new(
+    let catalog: Arc<dyn zapret_panel::ports::StrategyCatalog> = Arc::new(
         zapret::catalog::LocalStrategyCatalog::new(install_dir.clone()),
     );
     let tester = Arc::new(zapret::tester::ConnectivityTester::new(
@@ -296,12 +313,6 @@ async fn main() -> anyhow::Result<()> {
         install_dir.clone(),
         client.clone(),
     ));
-    let self_updater = Arc::new(selfupdate::GithubSelfUpdater::from_repo_url(
-        client.clone(),
-        env!("CARGO_PKG_REPOSITORY"),
-        env!("APP_VERSION"),
-    ));
-
     // Instantiate and run App
     let mut app = app::App::new(
         installer,
@@ -310,7 +321,6 @@ async fn main() -> anyhow::Result<()> {
         catalog,
         tester,
         maintenance,
-        self_updater,
         Arc::new(telegram::LocalTelegramProxy::default()),
         config,
         state,

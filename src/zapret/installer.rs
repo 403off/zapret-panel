@@ -88,7 +88,7 @@ impl ZapretInstaller {
             self.github_client
                 .client
                 .get(&asset.browser_download_url)
-                .header(USER_AGENT, "zapret-ui-updater"),
+                .header(USER_AGENT, "zapret-panel-updater"),
             temp_zip_path,
             MAX_DOWNLOAD_BYTES,
             |downloaded, total| {
@@ -601,7 +601,7 @@ impl Installer for ZapretInstaller {
 
         // Serialize install/update against itself with a kernel-owned lock.
         // A crash releases the lock, so later runs can reuse the lock file.
-        let _lock = InstallLock::acquire(&parent_dir.join("zapret-ui.install.lock"))?;
+        let _lock = InstallLock::acquire(&parent_dir.join("zapret-panel.install.lock"))?;
 
         // Unique per-run working directory (auto-removed on drop) instead of
         // fixed temp names another process could race on.

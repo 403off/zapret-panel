@@ -62,6 +62,13 @@ pub struct AppConfig {
     pub autoupdate_check: bool,
     pub install_dir_override: Option<PathBuf>,
     pub theme: Theme,
+    /// Accent palette preset ("red", "orange", ...). Defaults to gothic purple.
+    #[serde(default = "default_accent")]
+    pub accent: String,
+    /// Optional custom hero background image (absolute path). `None` uses the
+    /// bundled gothic cathedral artwork.
+    #[serde(default)]
+    pub hero_background: Option<PathBuf>,
     /// Hide to the system tray instead of quitting on window close. Defaults to
     /// on; `#[serde(default = ...)]` keeps older configs loadable.
     #[serde(default = "default_true")]
@@ -98,6 +105,20 @@ fn default_true() -> bool {
     true
 }
 
+pub fn default_accent() -> String {
+    "purple".to_string()
+}
+
+/// Known accent preset names; anything else falls back to the default purple.
+pub fn sanitize_accent(name: &str) -> String {
+    match name {
+        "red" | "orange" | "amber" | "green" | "teal" | "blue" | "purple" | "pink" => {
+            name.to_string()
+        }
+        _ => default_accent(),
+    }
+}
+
 /// The default downloaded core directory inside the per-user GUI data root.
 /// `None` only if the OS user directories can't be resolved. Canonical home for
 /// the default-path logic that callers reach via [`AppConfig::install_dir`].
@@ -117,6 +138,8 @@ impl Default for AppConfig {
             autoupdate_check: true,
             install_dir_override: None,
             theme: Theme::default(),
+            accent: default_accent(),
+            hero_background: None,
             minimize_to_tray: true,
             tray_notice_shown: false,
             language: Language::default(),
@@ -162,6 +185,7 @@ impl AppConfig {
         match std::fs::read_to_string(path) {
             Ok(content) => match toml::from_str::<Self>(&content) {
                 Ok(mut config) => {
+                    config.accent = sanitize_accent(&config.accent);
                     // The retired beta presets have no equivalent in the Flowseal catalog.
                     let retired = |id: &str| id.starts_with("zapret2:");
                     if config.last_strategy.as_deref().is_some_and(retired) {

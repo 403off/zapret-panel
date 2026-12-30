@@ -1,8 +1,8 @@
 use std::fs;
 use tempfile::tempdir;
-use zapret_ui::config::{AppConfig, Language, Theme};
-use zapret_ui::contracts::{self, RunningMode, RuntimeStatus};
-use zapret_ui::state::AppState;
+use zapret_panel::config::{AppConfig, Language, Theme};
+use zapret_panel::contracts::{self, RunningMode, RuntimeStatus};
+use zapret_panel::state::AppState;
 
 #[test]
 fn retired_simple_dashboard_preference_keeps_other_saved_settings() {
@@ -46,6 +46,8 @@ fn test_config_default() {
     assert!(!config.autostart);
     assert!(config.autoupdate_check);
     assert_eq!(config.install_dir_override, None);
+    assert_eq!(config.hero_background, None);
+    assert_eq!(config.accent, "purple");
     assert_eq!(config.theme, Theme::System);
     assert!(config.minimize_to_tray);
     assert!(!config.tray_notice_shown);
@@ -96,6 +98,7 @@ fn test_config_round_trip() {
         autostart: true,
         autoupdate_check: false,
         install_dir_override: Some(dir.path().to_path_buf()),
+        hero_background: Some(dir.path().join("cathedral.png")),
         theme: Theme::Dark,
         minimize_to_tray: true,
         ..AppConfig::default()

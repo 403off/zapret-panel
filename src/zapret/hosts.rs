@@ -8,8 +8,8 @@ use std::net::IpAddr;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
-const BEGIN: &str = "# BEGIN zapret-ui managed hosts";
-const END: &str = "# END zapret-ui managed hosts";
+const BEGIN: &str = "# BEGIN zapret-panel managed hosts";
+const END: &str = "# END zapret-panel managed hosts";
 
 extern "system" {
     fn GetSystemDirectoryW(buffer: *mut u16, size: u32) -> u32;
@@ -110,7 +110,7 @@ pub fn merge(current: &str, source: &str) -> Result<Option<String>> {
         let line = original.trim_end_matches('\r');
         if line.trim() == BEGIN {
             if in_block || found_block {
-                anyhow::bail!("hosts file has multiple zapret-ui managed blocks");
+                anyhow::bail!("hosts file has multiple zapret-panel managed blocks");
             }
             found_block = true;
             in_block = true;
@@ -118,7 +118,7 @@ pub fn merge(current: &str, source: &str) -> Result<Option<String>> {
         }
         if line.trim() == END {
             if !in_block {
-                anyhow::bail!("hosts file has an unmatched zapret-ui end marker");
+                anyhow::bail!("hosts file has an unmatched zapret-panel end marker");
             }
             in_block = false;
             continue;
@@ -157,7 +157,7 @@ pub fn merge(current: &str, source: &str) -> Result<Option<String>> {
         }
     }
     if in_block {
-        anyhow::bail!("hosts file has an unmatched zapret-ui begin marker");
+        anyhow::bail!("hosts file has an unmatched zapret-panel begin marker");
     }
     while out.last().is_some_and(|line| line.is_empty()) {
         out.pop();
@@ -196,7 +196,7 @@ fn replace_with_backup(path: &Path, current: &str, merged: &str) -> Result<()> {
         .context("hosts path has no parent directory")?;
 
     let backup = dir.join(format!(
-        "hosts.zapret-ui.{}-{}.bak",
+        "hosts.zapret-panel.{}-{}.bak",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
@@ -214,7 +214,7 @@ fn replace_with_backup(path: &Path, current: &str, merged: &str) -> Result<()> {
     drop(backup_file);
 
     let mut temporary = tempfile::Builder::new()
-        .prefix("hosts.zapret-ui.")
+        .prefix("hosts.zapret-panel.")
         .tempfile_in(dir)
         .context("creating temporary hosts file")?;
     temporary
@@ -313,7 +313,9 @@ mod tests {
         assert!(!updated.contains("new.example.com"));
         assert!(updated.contains("127.0.0.1 localhost"));
         assert_eq!(
-            updated.matches("# BEGIN zapret-ui managed hosts").count(),
+            updated
+                .matches("# BEGIN zapret-panel managed hosts")
+                .count(),
             1
         );
     }
@@ -321,7 +323,7 @@ mod tests {
     #[test]
     fn rejects_invalid_source_and_broken_markers() {
         assert!(merge("", "<html>error</html>").is_err());
-        assert!(merge("# BEGIN zapret-ui managed hosts\n", SOURCE).is_err());
+        assert!(merge("# BEGIN zapret-panel managed hosts\n", SOURCE).is_err());
     }
 
     #[test]

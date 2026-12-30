@@ -2,10 +2,12 @@
 //! icon straight from the embedded `.exe` resource (id 1, written by `build.rs`
 //! through `winresource`).
 //!
-//! winit/Slint already drives the taskbar icon, but the title-bar *small* icon
-//! (top-left of the window frame) stays empty unless `ICON_SMALL` is pushed onto
-//! the window explicitly — winit registers its window class without a small
-//! class icon, so there is nothing to fall back to. We set both icons here.
+//! Slint's `Window.icon` property is not reliably applied on Windows (the live
+//! window ends up with no icon at all, so the title bar and taskbar fall back
+//! to the generic executable icon), and winit registers its window class
+//! without a class icon. We therefore push both the small (title-bar) and big
+//! (taskbar / Alt-Tab) icons onto the window explicitly from a worker thread
+//! once the window exists.
 //!
 //! The window is located with `EnumWindows` (matching this process + the static
 //! title) rather than `FindWindowW`: `FindWindowW` reliably fails to match
@@ -90,8 +92,8 @@ fn find_own_window(window_title: &str) -> Hwnd {
 /// does nothing for a window the user minimized to the taskbar, and never
 /// raises an already-visible window above others — so a tray click could leave
 /// the window stuck minimized. This forces `SW_RESTORE` + `SetForegroundWindow`
-/// (mirroring `single_instance::focus_existing_window`). Returns `false` while
-/// the window can't be found yet.
+/// (the same Win32 pair the second-instance notification uses after Slint has
+/// re-shown the window). Returns `false` while the window can't be found yet.
 pub fn restore_and_focus_window(window_title: &str) -> bool {
     let hwnd = find_own_window(window_title);
     if hwnd.is_null() {
@@ -136,6 +138,6 @@ pub fn set_window_icon(window_title: &str) -> bool {
         if !big.is_null() {
             SendMessageW(hwnd, WM_SETICON, ICON_BIG, big as isize);
         }
+        !small.is_null() || !big.is_null()
     }
-    true
 }

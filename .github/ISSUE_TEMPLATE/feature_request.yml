@@ -11,7 +11,7 @@ body:
     attributes:
       label: Перед отправкой
       options:
-        - label: Я поискал среди [существующих issue](https://github.com/MelDxKviel/zapret-ui/issues) и не нашёл похожего предложения
+        - label: Я проверил, что похожее предложение ещё не описывалось
           required: true
   - type: dropdown
     id: platform

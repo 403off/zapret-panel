@@ -23,7 +23,7 @@ define_class!(
     // SAFETY: NSObject has no additional subclassing requirements. The class
     // is main-thread-only and retains its Rust callback in initialized ivars.
     #[unsafe(super = NSObject)]
-    #[name = "ZapretUIReopenHandler"]
+    #[name = "ZapretPanelReopenHandler"]
     #[thread_kind = MainThreadOnly]
     #[ivars = ReopenIvars]
     struct ReopenTarget;

@@ -1,4 +1,4 @@
-pub use zapret_ui::{contracts, ports};
+pub use zapret_panel::{contracts, ports};
 // Exercise the Windows preset format on both platforms, just as
 // macos_core_tests exercises the macOS TSV format on either host.
 #[path = "../src/zapret/catalog.rs"]
@@ -6,7 +6,7 @@ pub mod catalog;
 
 pub mod zapret {
     pub use crate::catalog;
-    pub use zapret_ui::zapret::batparse;
+    pub use zapret_panel::zapret::batparse;
 }
 
 use ports::StrategyCatalog;

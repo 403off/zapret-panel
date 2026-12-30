@@ -12,7 +12,6 @@ pub mod log;
 pub mod notify;
 pub mod ports;
 mod release_feed;
-pub mod selfupdate;
 #[cfg_attr(target_os = "macos", path = "platform/macos/single_instance.rs")]
 pub mod single_instance;
 pub mod state;

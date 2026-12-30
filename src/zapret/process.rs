@@ -55,7 +55,7 @@ impl ProcessRunner {
             process_snapshot: Arc::new(Mutex::new(System::new())),
             tcp_preflight: true,
             interceptor_guard: true,
-            service_name: "zapret".to_string(),
+            service_name: crate::zapret::service::SERVICE_NAME.to_string(),
         }
     }
 
@@ -93,14 +93,14 @@ impl ProcessRunner {
     }
 
     /// Canonical paths of managed copies, including an orphaned Windows beta
-    /// process that may have survived a GUI self-update.
+    /// process that may have survived an older app release.
     fn owned_winws_paths(&self) -> Vec<PathBuf> {
         use crate::zapret::{
             batparse::{WINWS, WINWS2},
             paths,
         };
         let mut dirs = vec![self.install_dir.clone(), self.protected_dir.clone()];
-        if self.service_name == "zapret" {
+        if self.service_name == crate::zapret::service::SERVICE_NAME {
             dirs.push(paths::legacy_beta_service_dir());
             if let Some(root) = crate::app_dirs::root() {
                 dirs.push(root.join("zapret2"));
@@ -485,7 +485,7 @@ impl Runner for ProcessRunner {
             active_path
                 .as_deref()
                 .and_then(crate::zapret::service::core_dir_for_image)
-                .and_then(|dir| std::fs::read_to_string(dir.join(".zapret-ui-strategy")).ok())
+                .and_then(|dir| std::fs::read_to_string(dir.join(".zapret-panel-strategy")).ok())
                 .map(|id| id.trim().to_string())
         } else {
             active_strategy_id

@@ -94,10 +94,23 @@ mod tests {
     }
 
     #[test]
+    fn every_accent_preset_has_catalog_entries() {
+        let c = catalog();
+        for name in [
+            "red", "orange", "amber", "green", "teal", "blue", "purple", "pink",
+        ] {
+            let key = format!("accent.{name}");
+            assert!(c.ru.contains_key(&key), "ru.json is missing {key}");
+            assert!(c.en.contains_key(&key), "en.json is missing {key}");
+        }
+    }
+
+    #[test]
     fn slint_i18n_keys_exist_in_catalogs() {
         let files = [
             include_str!("../ui/main_window.slint"),
             include_str!("../ui/pages/home.slint"),
+            include_str!("../ui/pages/zapret.slint"),
             include_str!("../ui/pages/strategies.slint"),
             include_str!("../ui/pages/tester.slint"),
             include_str!("../ui/pages/logs.slint"),
@@ -105,7 +118,6 @@ mod tests {
             include_str!("../ui/pages/about.slint"),
             include_str!("../ui/components/admin_banner.slint"),
             include_str!("../ui/components/hosts_dialog.slint"),
-            include_str!("../ui/components/update_banner.slint"),
         ];
         let c = catalog();
         let mut missing = Vec::new();
@@ -119,7 +131,10 @@ mod tests {
                     continue;
                 };
                 let key = &after_q1[..q2];
-                if !c.ru.contains_key(key) || !c.en.contains_key(key) {
+                // Dynamic key prefixes (e.g. "accent." + preset name) are
+                // validated against the preset list, not the literal catalog.
+                let dynamic_prefix = key.ends_with('.') && ["accent."].contains(&key);
+                if !dynamic_prefix && (!c.ru.contains_key(key) || !c.en.contains_key(key)) {
                     missing.push(key.to_string());
                 }
                 rest = &after_q1[q2 + 1..];

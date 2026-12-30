@@ -16,6 +16,7 @@ export component LogsPage inherits Rectangle {
     callback open_file_clicked();
     callback clear_clicked();
     callback query_changed(string, string); // grep, level
+    callback back_clicked();
 
     background: transparent;
 
@@ -31,6 +32,7 @@ export component LogsPage inherits Rectangle {
     init => { root.scroll-to-end(); }
 
     HorizontalLayout {
+        Rectangle { horizontal-stretch: 1; }
         VerticalLayout {
             horizontal-stretch: 0;
             width: min(parent.width, 1044px);
@@ -67,6 +69,12 @@ export component LogsPage inherits Rectangle {
                     alignment: end;
                     HorizontalLayout {
                         spacing: 8px;
+                        AppButton {
+                            text: I18n.t(I18n.lang, "logs.back");
+                            variant: "ghost";
+                            icon: @image-url("../../assets/icons/arrow-right.svg");
+                            clicked => { root.back_clicked(); }
+                        }
                         AppButton {
                             text: I18n.t(I18n.lang, "logs.open_file");
                             icon: @image-url("../../assets/icons/external.svg");
@@ -215,6 +223,6 @@ export component LogsPage inherits Rectangle {
                 }
             }
         }
-        Rectangle { }
+        Rectangle { horizontal-stretch: 1; }
     }
 }

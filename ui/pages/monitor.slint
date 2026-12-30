@@ -165,9 +165,17 @@ export component MonitorPage inherits Rectangle {
     callback navigate(string);
     background: transparent;
     VerticalLayout {
-        padding: 28px; spacing: 20px;
+        padding: 0px; spacing: 0px;
         HorizontalLayout {
-            vertical-stretch: 0; spacing: 12px;
+            vertical-stretch: 1;
+            Rectangle { horizontal-stretch: 1; }
+            VerticalLayout {
+                horizontal-stretch: 0;
+                vertical-stretch: 1;
+                width: min(parent.width, 1160px);
+                padding: 28px; spacing: 20px;
+                HorizontalLayout {
+                    vertical-stretch: 0; spacing: 12px;
             VerticalLayout {
                 horizontal-stretch: 1; spacing: 6px;
                 Text {
@@ -185,6 +193,7 @@ export component MonitorPage inherits Rectangle {
             }
         }
         sv := ScrollView {
+            vertical-stretch: 1;
             viewport-width: sv.visible-width;
             viewport-height: max(sv.visible-height, content.preferred-height);
             content := VerticalLayout {
@@ -366,6 +375,9 @@ export component MonitorPage inherits Rectangle {
                     }
                 }
             }
+        }
+            }
+            Rectangle { horizontal-stretch: 1; }
         }
     }
 }

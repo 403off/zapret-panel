@@ -2,20 +2,20 @@
 
 Требования: Mac с Apple Silicon (M1 или новее), **macOS 14 Sonoma или новее**, учётная запись с возможностью подтвердить права администратора. Rosetta не нужна.
 
-Это macOS-сборка общего приложения zapret-ui: интерфейс, настройки, тестер, логи и Telegram proxy используют тот же код, что Windows. Новые версии обеих сборок выходят вместе.
+Это macOS-сборка общего приложения zapret-panel: интерфейс, настройки, тестер, логи и Telegram proxy используют тот же код, что Windows. Новые версии обеих сборок выходят вместе.
 
 Ядро на Mac — [Flowseal/zapret-mac-discord-youtube](https://github.com/Flowseal/zapret-mac-discord-youtube). Приложение загружает `ZapretMac-macOS-universal.zip` из последнего релиза, извлекает `Payload` с `utunws` и читает стратегии из `strategies.tsv`. Windows продолжает использовать `zapret-discord-youtube` и `winws.exe`.
 
 ## Установка готовой сборки
 
-Скачайте **`zapret-ui-macos-arm64.dmg`** из [последнего релиза](https://github.com/meldxkviel/zapret-ui/releases/latest). Откройте образ и перетащите **Zapret UI** в **Applications**, затем запустите приложение из этой папки. Альтернатива — распаковать `zapret-ui-macos-arm64.zip` и перенести `.app` туда же. Старые релизы могут содержать только Windows EXE.
+Возьмите **`zapret-panel-macos-arm64.dmg`** из папки `dist` готовой сборки. Откройте образ и перетащите **Zapret Panel** в **Applications**, затем запустите приложение из этой папки. Альтернатива — распаковать `zapret-panel-macos-arm64.zip` и перенести `.app` туда же.
 
 Сборки по умолчанию подписаны локально (ad-hoc), без нотарификации Apple. Если macOS блокирует первый запуск, после попытки открытия зайдите в **Системные настройки → Конфиденциальность и безопасность → Открыть всё равно**. Не запускайте GUI через `sudo`: правила ядра исключают трафик root, что мешает тестеру проверять обход. Системный запрос администратора появляется отдельно при управлении ядром.
 
 Для проверки архива скачайте соседний файл `.sha256` и выполните в папке загрузки:
 
 ```sh
-shasum -a 256 -c zapret-ui-macos-arm64.dmg.sha256
+shasum -a 256 -c zapret-panel-macos-arm64.dmg.sha256
 ```
 
 После запуска установите ядро кнопкой в приложении, выберите стратегию и нажмите запуск. Приложение и ядро обновляются отдельно: новое ядро устанавливается из GUI, для обновления GUI замените весь `.app` новой сборкой, предварительно завершив старый GUI. Настройки и пользовательские списки хранятся вне `.app`.
@@ -38,19 +38,18 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 В обычном терминале Apple Silicon, без Rosetta:
 
 ```sh
-git clone https://github.com/MelDxKviel/zapret-ui.git
-cd zapret-ui
+cd zapret-panel
 cargo fetch --locked
 cargo test --frozen --all-targets --all-features
 sh scripts/build-macos.sh
-open "dist/Zapret UI.app"
+open "dist/Zapret Panel.app"
 ```
 
-Скрипт собирает `aarch64-apple-darwin`, создаёт `dist/Zapret UI.app` с иконкой и версией из Git, локально подписывает приложение и проверяет подпись. Готовые файлы — `dist/zapret-ui-macos-arm64.zip`, `dist/zapret-ui-macos-arm64.dmg` и их SHA-256. DMG содержит ссылку на Applications для установки перетаскиванием. Версия Rust берётся из `rust-toolchain.toml`. Первая сборка Slint/Skia может занять заметное время.
+Скрипт собирает `aarch64-apple-darwin`, создаёт `dist/Zapret Panel.app` с иконкой и версией из Git, локально подписывает приложение и проверяет подпись. Готовые файлы — `dist/zapret-panel-macos-arm64.zip`, `dist/zapret-panel-macos-arm64.dmg` и их SHA-256. DMG содержит ссылку на Applications для установки перетаскиванием. Версия Rust берётся из `rust-toolchain.toml`. Первая сборка Slint/Skia может занять заметное время.
 
-Повторная упаковка уже собранного бинарника: `sh scripts/build-macos.sh --package-only`. Используйте то же значение `ZAPRET_UI_VERSION` и тот же checkout, что при сборке бинарника, чтобы версия `.app` совпадала с разделом «О программе».
+Повторная упаковка уже собранного бинарника: `sh scripts/build-macos.sh --package-only`. Используйте то же значение `ZAPRET_PANEL_VERSION` и тот же checkout, что при сборке бинарника, чтобы версия `.app` совпадала с разделом «О программе».
 
-Общий workflow **CI / Release** проверяет и упаковывает Windows x64 и macOS ARM64 в одной матрице. Для Mac он сохраняет artifact `zapret-ui-macos-arm64`; при теге `v*` оба варианта с одной версией и контрольными суммами публикуются в одном релизе только после успеха обеих платформ. CI не устанавливает ядро, не запрашивает права администратора и не меняет сетевые настройки. [Порядок выпуска релиза](RELEASING.md).
+Сборка релиза выполняется локально: соберите Windows x64 и macOS ARM64 с одной версией и контрольными суммами SHA-256. Сборка и упаковка не устанавливают ядро, не запрашивают права администратора и не меняют сетевые настройки. [Порядок выпуска релиза](RELEASING.md).
 
 Для проверки только интерфейса, без загрузки ядра и изменения сети:
 
@@ -81,7 +80,7 @@ MACOSX_DEPLOYMENT_TARGET=14.0 cargo build --locked --release --target aarch64-ap
 ## Проверка обхода
 
 1. Закройте оригинальное приложение ZapretMac, если оно есть: оба интерфейса управляют **одной** службой Flowseal. Отключите туннельные VPN. Настройте DNS, например 1.1.1.1 или 8.8.8.8 (рекомендация upstream).
-2. Нажмите установку ядра в zapret-ui. Должны появиться версия ядра и список стратегий, включая `general (SIMPLE FAKE)`.
+2. Нажмите установку ядра в zapret-panel. Должны появиться версия ядра и список стратегий, включая `general (SIMPLE FAKE)`.
 3. Переключитесь в расширенный режим, выберите стратегию и запустите обход. Подтвердите системный запрос администратора. Интерфейс должен показать системную службу, PID и время работы.
 4. Проверьте YouTube и Discord, включая голосовой канал. Затем «Остановить»: состояние должно смениться на остановленное. Проверьте, что обычный интернет продолжает работать.
 5. Запустите снова, закройте и откройте GUI: он должен обнаружить службу. Закрытие GUI **не останавливает обход**. Запущенная служба стартует и после перезагрузки; явная остановка отключает её до следующего запуска.
@@ -92,12 +91,12 @@ macOS всегда запускает ядро через LaunchDaemon: кноп
 
 ## Пути и диагностика
 
-* Настройки GUI: `~/Library/Application Support/zapret-ui/config.toml`.
-* Загруженное ядро: `~/Library/Application Support/zapret-ui/zapret`.
+* Настройки GUI: `~/Library/Application Support/zapret-panel/config.toml`.
+* Загруженное ядро: `~/Library/Application Support/zapret-panel/zapret`.
 * Списки и выбор стратегии upstream: `~/Library/Application Support/ZapretMac/`.
 * Защищённая копия ядра: `/Library/Application Support/ZapretMac/`.
 * Служба: `/Library/LaunchDaemons/io.github.flowseal.zapretmac.plist`.
-* Логи GUI: `~/Library/Application Support/zapret-ui/logs/app.log`.
+* Логи GUI: `~/Library/Application Support/zapret-panel/logs/app.log`.
 
 ```sh
 launchctl print system/io.github.flowseal.zapretmac

@@ -1,16 +1,22 @@
 # Third-party notices
 
-**zapret-ui** is an independent graphical front-end. It is licensed under the
+**zapret-panel** is an independent graphical front-end. It is licensed under the
 [MIT License](LICENSE) and does **not** bundle or redistribute the DPI-bypass
 engine — it downloads the upstream distribution at runtime, on the user's
 machine, directly from the original authors' repositories.
+
+Zapret Panel is a renamed and heavily modified fork of zapret-ui (MIT License,
+Copyright (c) 2026 Igor). The fork adds a gothic dark/light interface, custom
+hero backgrounds, accent colours, a Windows NSIS installer, an updated Telegram
+proxy and other changes. The original Flowseal projects remain separate works
+by their own authors.
 
 The downloaded components remain the property of their respective authors and
 are governed by their own licenses:
 
 | Component | Author | Role | License |
 |-----------|--------|------|---------|
-| [zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) | Flowseal | Ready-made strategy presets + binaries that zapret-ui downloads and runs | See upstream repository |
+| [zapret-discord-youtube](https://github.com/Flowseal/zapret-discord-youtube) | Flowseal | Ready-made strategy presets + binaries that zapret-panel downloads and runs | See upstream repository |
 | [zapret-mac-discord-youtube](https://github.com/Flowseal/zapret-mac-discord-youtube) | Flowseal | macOS `utunws` core, strategies and system scripts downloaded at runtime | See upstream repository |
 | [zapret](https://github.com/bol-van/zapret) | bol-van | The underlying DPI-bypass engine (`winws`) | MIT |
 | [zapret2](https://github.com/bol-van/zapret2) | bol-van | Windows `winws2` engine and Lua packet functions distributed in the Flowseal bundle | See upstream repository |

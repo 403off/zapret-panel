@@ -1,5 +1,5 @@
 // ──────────────────────────────────────────────────────────────────────────
-//  zapret-ui · design tokens
+//  zapret-panel · design tokens
 //  Flat, theme-aware surfaces. Accent fills and readable accent text are
 //  separate so the electric lime identity also works on white backgrounds.
 // ──────────────────────────────────────────────────────────────────────────
@@ -68,65 +68,134 @@ export struct MonitorTarget {
 export struct TrafficSample { rx: float, tx: float, age: float }
 export struct MonitorRound { time: string, passed: int, total: int, latency: int }
 
+export struct AccentPreset {
+    name: string,
+    fill-dark: color,
+    fill-light: color,
+}
+
 export global ThemePalette {
     in-out property <bool> is-dark: true;
+    // Selected accent preset: red | orange | amber | green | teal | blue | purple | pink.
+    in-out property <string> accent-name: "purple";
 
-    // ───────── Accent — electric lime (--accent family) ─────────
+    // ───────── Accent — selectable signal palette (gothic violet default) ─────────
     // Shared ink; brighter base used for soft fills in both themes.
-    out property <color> accent-ink: #172008;
-    property <color> accent-bright: #bce426;
+    out property <color> accent-ink: #ffffff;
+    property <color> accent-bright: #9b5cff;
 
-    out property <color> accent:         is-dark ? #bce426 : #b6d936;
-    out property <color> accent-hover:   is-dark ? #c9ed49 : #a8ce24;
-    out property <color> accent-pressed: is-dark ? #a8ce24 : #9cc01e;
-    out property <color> accent-text:    is-dark ? #c2e64a : #486314;
-    out property <color> accent-surface: is-dark ? #252d18 : #edf4d9;
-    out property <color> accent-border:  is-dark ? #46562b : #d1e0a8;
+    out property <color> accent:
+        accent-name == "orange" ? (is-dark ? #f26a1b : #d9570f) :
+        accent-name == "amber" ? (is-dark ? #e8a813 : #b37807) :
+        accent-name == "green" ? (is-dark ? #1fb85a : #0f9a4a) :
+        accent-name == "teal" ? (is-dark ? #0fb5b0 : #0a8f8b) :
+        accent-name == "blue" ? (is-dark ? #2b7fff : #1668d9) :
+        accent-name == "purple" ? (is-dark ? #9b5cff : #7a3ee0) :
+        accent-name == "pink" ? (is-dark ? #f0439a : #d02f83) :
+        (is-dark ? #e5192e : #cf1226);
+    out property <color> accent-hover:
+        accent-name == "orange" ? (is-dark ? #ff7d33 : #ee671b) :
+        accent-name == "amber" ? (is-dark ? #ffbe2e : #cc8c0c) :
+        accent-name == "green" ? (is-dark ? #2ed16b : #12b356) :
+        accent-name == "teal" ? (is-dark ? #1fd0cb : #0ba8a3) :
+        accent-name == "blue" ? (is-dark ? #4a92ff : #2b7df0) :
+        accent-name == "purple" ? (is-dark ? #ae77ff : #8e54f0) :
+        accent-name == "pink" ? (is-dark ? #ff5dac : #e64495) :
+        (is-dark ? #ff2b40 : #e3172c);
+    out property <color> accent-pressed:
+        accent-name == "orange" ? (is-dark ? #d9580f : #b8460a) :
+        accent-name == "amber" ? (is-dark ? #cc9009 : #966204) :
+        accent-name == "green" ? (is-dark ? #169c49 : #0c803c) :
+        accent-name == "teal" ? (is-dark ? #0a9995 : #087673) :
+        accent-name == "blue" ? (is-dark ? #1d6ae0 : #1157b8) :
+        accent-name == "purple" ? (is-dark ? #8443e6 : #6530bf) :
+        accent-name == "pink" ? (is-dark ? #d4308a : #b2246e) :
+        (is-dark ? #c21325 : #a90e1e);
+    out property <color> accent-text:
+        accent-name == "orange" ? (is-dark ? #ff9457 : #b6430a) :
+        accent-name == "amber" ? (is-dark ? #ffc84f : #9a640a) :
+        accent-name == "green" ? (is-dark ? #45e080 : #0c7f3c) :
+        accent-name == "teal" ? (is-dark ? #3be0db : #087773) :
+        accent-name == "blue" ? (is-dark ? #6aa6ff : #125fc7) :
+        accent-name == "purple" ? (is-dark ? #b98cff : #6a35c2) :
+        accent-name == "pink" ? (is-dark ? #ff79b8 : #b0246f) :
+        (is-dark ? #ff5c67 : #b30d1e);
+    out property <color> accent-surface:
+        accent-name == "orange" ? (is-dark ? #2b180b : #feeede) :
+        accent-name == "amber" ? (is-dark ? #2a2008 : #fdf3d8) :
+        accent-name == "green" ? (is-dark ? #0b2414 : #e3f7ea) :
+        accent-name == "teal" ? (is-dark ? #082423 : #e0f6f5) :
+        accent-name == "blue" ? (is-dark ? #0c1930 : #e6f0fd) :
+        accent-name == "purple" ? (is-dark ? #1a102e : #f1e9fd) :
+        accent-name == "pink" ? (is-dark ? #2b0c1d : #fde7f2) :
+        (is-dark ? #2a0b0f : #fde8ea);
+    out property <color> accent-border:
+        accent-name == "orange" ? (is-dark ? #633214 : #f5c9a6) :
+        accent-name == "amber" ? (is-dark ? #61490f : #efd79a) :
+        accent-name == "green" ? (is-dark ? #175c31 : #a8dfbb) :
+        accent-name == "teal" ? (is-dark ? #0f5c5a : #a3dcd9) :
+        accent-name == "blue" ? (is-dark ? #1b3f7a : #b3cdf2) :
+        accent-name == "purple" ? (is-dark ? #40256e : #d2b9f5) :
+        accent-name == "pink" ? (is-dark ? #66214a : #f5b5d4) :
+        (is-dark ? #5e1a22 : #f2b6bc);
     out property <color> accent-soft:    accent-surface;
     out property <color> accent-line:    accent-border;
 
-    // ───────── Status semantics ─────────
-    out property <color> danger:       is-dark ? #f47978 : #c53e43;
-    out property <color> danger-hover: is-dark ? #fa9090 : #af3036;
-    out property <color> danger-text:  danger;
-    out property <color> danger-soft:  is-dark ? #342022 : #fff0f0;
-    out property <color> danger-line:  is-dark ? #704044 : #efc4c7;
-    out property <color> warning:      is-dark ? #ebbc5f : #9a6410;
-    out property <color> warning-text: warning;
-    out property <color> warning-soft: is-dark ? #30291b : #fff5df;
-    out property <color> info:         is-dark ? #7abce3 : #1b719e;
-    out property <color> info-text:    info;
-    out property <color> info-soft:    is-dark ? #1d2b34 : #eaf3fb;
+    out property <[AccentPreset]> accents: [
+        { name: "red",    fill-dark: #e5192e, fill-light: #cf1226 },
+        { name: "orange", fill-dark: #f26a1b, fill-light: #d9570f },
+        { name: "amber",  fill-dark: #e8a813, fill-light: #b37807 },
+        { name: "green",  fill-dark: #1fb85a, fill-light: #0f9a4a },
+        { name: "teal",   fill-dark: #0fb5b0, fill-light: #0a8f8b },
+        { name: "blue",   fill-dark: #2b7fff, fill-light: #1668d9 },
+        { name: "purple", fill-dark: #9b5cff, fill-light: #7a3ee0 },
+        { name: "pink",   fill-dark: #f0439a, fill-light: #d02f83 },
+    ];
 
-    // ───────── DARK palette ─────────
-    property <color> dark-bg:            #0d1013;
-    property <color> dark-bg-2:          #111519;
-    property <color> dark-surface:       #171c21;
-    property <color> dark-surface-2:     #1e252c;
-    property <color> dark-surface-hover: #252d35;
-    property <color> dark-border:        #2c343d;
-    property <color> dark-border-strong: #414d58;
-    property <color> dark-divider:       #282f37;
-    property <color> dark-text:          #f2f5f7;
-    property <color> dark-text-2:        #b8c1ca;
-    property <color> dark-text-3:        #909da9;
-    property <color> dark-text-4:        #788592;
-    property <color> dark-scroll-thumb:  #485561;
+    // ───────── Status semantics ─────────
+    out property <color> danger:       is-dark ? #ff6b78 : #c53030;
+    out property <color> danger-hover: is-dark ? #ff8b95 : #a92525;
+    out property <color> danger-text:  danger;
+    out property <color> danger-soft:  is-dark ? #2a1114 : #fff0f0;
+    out property <color> danger-line:  is-dark ? #63262d : #efc4c7;
+    out property <color> warning:      is-dark ? #f0b23c : #9a6410;
+    out property <color> warning-text: warning;
+    out property <color> warning-soft: is-dark ? #2a2110 : #fff5df;
+    out property <color> info:         is-dark ? #8fb3cc : #1b719e;
+    out property <color> info-text:    info;
+    out property <color> info-soft:    is-dark ? #101a22 : #eaf3fb;
+    out property <color> ok:           is-dark ? #3ddc97 : #14804f;
+    out property <color> ok-soft:      is-dark ? #0f2a20 : #e6f4ec;
+
+    // ───────── DARK palette — gothic obsidian surfaces (violet-tinted blacks) ─────────
+    property <color> dark-bg:            #060509;
+    property <color> dark-bg-2:          #0b0812;
+    property <color> dark-surface:       #0f0c17;
+    property <color> dark-surface-2:     #171221;
+    property <color> dark-surface-hover: #1f1830;
+    property <color> dark-border:        #261d36;
+    property <color> dark-border-strong: #43335f;
+    property <color> dark-divider:       #1a1426;
+    property <color> dark-text:          #f4effc;
+    property <color> dark-text-2:        #d1c6e2;
+    property <color> dark-text-3:        #9c91b2;
+    property <color> dark-text-4:        #6f6585;
+    property <color> dark-scroll-thumb:  #3d3156;
 
     // ───────── LIGHT palette ─────────
-    property <color> light-bg:            #f3f5f7;
+    property <color> light-bg:            #f6f3f3;
     property <color> light-bg-2:          #ffffff;
     property <color> light-surface:       #ffffff;
-    property <color> light-surface-2:     #f0f3f6;
-    property <color> light-surface-hover: #eaf0f4;
-    property <color> light-border:        #dce2e8;
-    property <color> light-border-strong: #b9c5cf;
-    property <color> light-divider:       #e5eaf0;
-    property <color> light-text:          #18222c;
-    property <color> light-text-2:        #465564;
-    property <color> light-text-3:        #5e6d7b;
-    property <color> light-text-4:        #667582;
-    property <color> light-scroll-thumb:  #b7c4ce;
+    property <color> light-surface-2:     #f4f0f0;
+    property <color> light-surface-hover: #ede8e8;
+    property <color> light-border:        #e1d9da;
+    property <color> light-border-strong: #c3b6b8;
+    property <color> light-divider:       #ebe4e5;
+    property <color> light-text:          #211a1b;
+    property <color> light-text-2:        #544a4c;
+    property <color> light-text-3:        #73686a;
+    property <color> light-text-4:        #8a7f81;
+    property <color> light-scroll-thumb:  #c9bdbf;
 
     // ───────── Active (theme-switched) ─────────
     out property <color> bg:            is-dark ? dark-bg : light-bg;
@@ -144,16 +213,18 @@ export global ThemePalette {
     out property <color> scroll-thumb:  is-dark ? dark-scroll-thumb : light-scroll-thumb;
 
     // ───────── Logs terminal (theme-switched, near-black both) ─────────
-    out property <color> logs-bg:      is-dark ? #030405 : #0d0e11;
-    out property <color> logs-fg:      is-dark ? #ccced1 : #e3e4e8;
-    out property <color> log-ln:       #545558;
-    out property <color> log-ln-border:#1a1a1d;
-    out property <color> log-ts:       #707175;
-    out property <color> log-path:     #838eae;
+    out property <color> logs-bg:      is-dark ? #030405 : #0b0c0d;
+    out property <color> logs-fg:      is-dark ? #d3d0d1 : #e5e2e3;
+    out property <color> log-ln:       #555355;
+    out property <color> log-ln-border:#1c1a1b;
+    out property <color> log-ts:       #737072;
+    out property <color> log-path:     #a3949c;
 
     // ───────── Typography ─────────
     out property <string> font-sans: "Geist";
     out property <string> font-mono: "Geist Mono";
+    // Serif display face for the gothic hero title (ships with every desktop OS).
+    out property <string> font-display: "Georgia";
 
     out property <length> fs-10: 10px;
     out property <length> fs-11: 11px;

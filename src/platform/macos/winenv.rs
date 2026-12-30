@@ -70,7 +70,7 @@ fn login_agent(exe: &Path) -> String {
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>Label</key><string>io.github.zapret-ui</string>
+<key>Label</key><string>io.github.zapret-panel</string>
 <key>ProgramArguments</key><array>{arguments}</array>
 <key>RunAtLoad</key><true/>
 <key>LimitLoadToSessionType</key><string>Aqua</string>
@@ -84,7 +84,7 @@ pub fn set_autostart(enable: bool) {
             directories::BaseDirs::new().ok_or_else(|| anyhow::anyhow!("Cannot resolve home"))?;
         let path = home
             .home_dir()
-            .join("Library/LaunchAgents/io.github.zapret-ui.plist");
+            .join("Library/LaunchAgents/io.github.zapret-panel.plist");
         if enable {
             std::fs::create_dir_all(path.parent().unwrap())?;
             let mut staged = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
@@ -115,18 +115,18 @@ mod tests {
     #[test]
     fn bundled_login_uses_launch_services_and_escapes_paths() {
         let plist = login_agent(Path::new(
-            "/Applications/Tools & Apps/Zapret UI.app/Contents/MacOS/zapret-ui",
+            "/Applications/Tools & Apps/Zapret Panel.app/Contents/MacOS/zapret-panel",
         ));
         assert!(plist.contains("<string>/usr/bin/open</string><string>-a</string>"));
-        assert!(plist.contains("<string>/Applications/Tools &amp; Apps/Zapret UI.app</string>"));
+        assert!(plist.contains("<string>/Applications/Tools &amp; Apps/Zapret Panel.app</string>"));
         assert!(!plist.contains("Contents/MacOS"));
         assert!(plist.contains("<key>LimitLoadToSessionType</key><string>Aqua</string>"));
     }
 
     #[test]
     fn unbundled_login_runs_binary_directly() {
-        let plist = login_agent(Path::new("/Users/test/build/zapret-ui"));
-        assert!(plist.contains("<array><string>/Users/test/build/zapret-ui</string></array>"));
+        let plist = login_agent(Path::new("/Users/test/build/zapret-panel"));
+        assert!(plist.contains("<array><string>/Users/test/build/zapret-panel</string></array>"));
         assert!(!plist.contains("/usr/bin/open"));
     }
 }

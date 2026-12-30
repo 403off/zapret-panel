@@ -145,10 +145,6 @@ pub enum BackendCmd {
     Install,
     CheckUpdate,
     Update,
-    /// Check GitHub for a newer release of zapret-ui itself.
-    CheckSelfUpdate,
-    /// Download the latest zapret-ui.exe, swap it in and relaunch.
-    SelfUpdate,
     Start(String /* strategy_id */),
     /// Start the saved selection only if the core is idle.
     StartOnLaunch(String),
@@ -300,8 +296,8 @@ pub enum UiEvent {
     /// whether it's newer than what's installed — drives the "latest" stat.
     LatestVersion(String),
     /// The installed zapret core is already current (`latest` echoed for display).
-    /// Clears any stale "update available" notification — the counterpart to
-    /// `UpdateAvailable`, mirroring `AppUpToDate` for the app self-update.
+    /// Clears any stale "update available" notification - the counterpart to
+    /// `UpdateAvailable`.
     UpToDate {
         latest: String,
     },
@@ -346,28 +342,12 @@ pub enum UiEvent {
         ok: bool,
         message: String,
     },
-    /// The repo hosts file is out of date — open the review window with its content.
+    /// The repo hosts file is out of date - open the review window with its content.
     HostsContent {
         content: String,
         hosts_path: String,
         hosts_dir: String,
     },
-    /// A newer release of zapret-ui itself is available.
-    AppUpdateAvailable {
-        current: String,
-        latest: String,
-    },
-    /// zapret-ui is already on the latest release (`latest` echoed for display).
-    AppUpToDate {
-        latest: String,
-    },
-    /// Streaming progress while the new zapret-ui.exe downloads.
-    AppUpdateProgress {
-        bytes: u64,
-        total: Option<u64>,
-    },
-    /// A self-update check or download failed.
-    AppUpdateError(String),
 }
 
 #[derive(Clone, Debug, Default)]

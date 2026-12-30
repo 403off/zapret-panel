@@ -1,4 +1,4 @@
-//! Bounded streaming downloads shared by core installation and app updates.
+//! Bounded streaming downloads shared by core installation and core updates.
 //! Callers choose the request/TLS policy and own temporary-file cleanup, checksum
 //! verification and promotion. No response body or headers are written to logs.
 

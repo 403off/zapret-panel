@@ -4,8 +4,7 @@ use crate::contracts::{
     ScanKind, UiEvent,
 };
 use crate::ports::{
-    Installer, Maintenance, Runner, SelfUpdater, ServiceCtl, StrategyCatalog, StrategyTester,
-    TelegramProxy,
+    Installer, Maintenance, Runner, ServiceCtl, StrategyCatalog, StrategyTester, TelegramProxy,
 };
 use crate::state::AppState;
 use crate::tray::SystemTray;
@@ -30,9 +29,18 @@ mod ui_models;
 #[cfg_attr(target_os = "macos", path = "macexec.rs")]
 mod winexec;
 use ui_models::{is_favorite, rebuild_logs, rebuild_strategies, rebuild_test_results, to_item};
-use winexec::{open_external, relaunch_after_update};
+use winexec::open_external;
 #[cfg(windows)]
-use winexec::{relaunch_elevated, relaunch_self_elevated, wait_for_elevated_result};
+use winexec::{
+    pick_background_image, relaunch_elevated, relaunch_self_elevated, wait_for_elevated_result,
+};
+#[cfg(not(windows))]
+fn pick_background_image(_title: &str) -> Option<std::path::PathBuf> {
+    None
+}
+
+/// Author's Telegram community group, opened from Settings and About.
+const AUTHOR_TELEGRAM_GROUP_URL: &str = "https://t.me/grnumbers";
 
 // ── Log buffer (lives on the Slint UI thread; both the event listener's
 //    invoke_from_event_loop closures and the UI callbacks run there) ──
@@ -143,7 +151,7 @@ fn show_main_window(ui: &MainWindow, cmd_tx: &mpsc::Sender<BackendCmd>) {
     ui.set_window_visible(true);
     let _ = ui.show();
     #[cfg(windows)]
-    crate::winicon::restore_and_focus_window("zapret-ui");
+    crate::winicon::restore_and_focus_window("Zapret Panel");
     #[cfg(target_os = "macos")]
     {
         crate::winenv::apply_window_theme(ui.window(), &ui.get_theme());
@@ -227,7 +235,6 @@ fn conflicts_with_running_test(cmd: &BackendCmd) -> bool {
         cmd,
         BackendCmd::Install
             | BackendCmd::InstallAndEngage
-            | BackendCmd::SelfUpdate
             | BackendCmd::Update
             | BackendCmd::Start(_)
             | BackendCmd::StartOnLaunch(_)
@@ -568,7 +575,6 @@ pub struct App {
     catalog: Arc<dyn StrategyCatalog>,
     tester: Arc<dyn StrategyTester>,
     maintenance: Arc<dyn Maintenance>,
-    self_updater: Arc<dyn SelfUpdater>,
     telegram_proxy: Arc<dyn TelegramProxy>,
     config: Arc<RwLock<AppConfig>>,
     state: AppState,
@@ -586,7 +592,6 @@ impl App {
         catalog: Arc<dyn StrategyCatalog>,
         tester: Arc<dyn StrategyTester>,
         maintenance: Arc<dyn Maintenance>,
-        self_updater: Arc<dyn SelfUpdater>,
         telegram_proxy: Arc<dyn TelegramProxy>,
         config: AppConfig,
         state: AppState,
@@ -601,7 +606,6 @@ impl App {
             catalog,
             tester,
             maintenance,
-            self_updater,
             telegram_proxy,
             config: Arc::new(RwLock::new(config)),
             state,
@@ -667,6 +671,57 @@ impl App {
                 ));
             });
         }
+        {
+            let preferences = preferences.clone();
+            ui.on_set_accent(move |name| {
+                preferences.dispatch(preferences::Action::Accent(name.to_string()));
+            });
+        }
+        {
+            let preferences = preferences.clone();
+            let config = self.config.clone();
+            let ui_weak = ui.as_weak();
+            ui.on_choose_background_clicked(move || {
+                let title = match config.try_read().map(|c| c.language).unwrap_or_default() {
+                    crate::config::Language::En => "Select background image",
+                    crate::config::Language::Ru => "Выберите фоновое изображение",
+                };
+                let Some(path) = pick_background_image(title) else {
+                    return;
+                };
+                match slint::Image::load_from_path(&path) {
+                    Ok(image) => {
+                        if let Some(ui) = ui_weak.upgrade() {
+                            ui.set_hero_background(image);
+                            ui.set_background_path(path.display().to_string().into());
+                            ui.set_background_failed(false);
+                        }
+                        preferences.dispatch(preferences::Action::HeroBackground(Some(path)));
+                    }
+                    Err(error) => {
+                        tracing::warn!("Custom background could not be loaded: {error:?}");
+                        if let Some(ui) = ui_weak.upgrade() {
+                            ui.set_background_failed(true);
+                        }
+                    }
+                }
+            });
+        }
+        {
+            let preferences = preferences.clone();
+            let ui_weak = ui.as_weak();
+            ui.on_reset_background_clicked(move || {
+                if let Some(ui) = ui_weak.upgrade() {
+                    ui.set_hero_background(slint::Image::default());
+                    ui.set_background_path("".into());
+                    ui.set_background_failed(false);
+                }
+                preferences.dispatch(preferences::Action::HeroBackground(None));
+            });
+        }
+        ui.on_open_author_group_clicked(|| {
+            open_external(AUTHOR_TELEGRAM_GROUP_URL);
+        });
 
         // Seed favorites + the last-used strategy from the saved config, so a
         // restart restores the user's selection instead of asking them to pick
@@ -695,10 +750,9 @@ impl App {
             .unwrap_or(true);
         ui.set_notifications(notifications_seed);
 
-        // App version + repo, resolved at build time (build.rs) so the About
-        // page tracks the real release tag and project URL automatically.
+        // App version, resolved at build time (build.rs) so the About page
+        // tracks the real release tag automatically.
         ui.set_app_version(env!("APP_VERSION").into());
-        ui.set_repo_url(env!("CARGO_PKG_REPOSITORY").into());
         // Real OS light/dark preference, so the "system" theme is accurate.
         ui.set_system_is_dark(crate::winenv::system_is_dark());
 
@@ -710,7 +764,19 @@ impl App {
             ui.set_minimize_to_tray(c.minimize_to_tray);
             ui.set_autoengage(c.autoengage);
             ui.set_theme(c.theme.slug().into());
+            ui.set_accent(c.accent.clone().into());
             ui.set_install_dir(c.install_dir().display().to_string().into());
+            if let Some(path) = c.hero_background.as_ref() {
+                match slint::Image::load_from_path(path) {
+                    Ok(image) => {
+                        ui.set_hero_background(image);
+                        ui.set_background_path(path.display().to_string().into());
+                    }
+                    Err(error) => {
+                        tracing::warn!("Saved custom background is unavailable: {error:?}");
+                    }
+                }
+            }
         }
 
         // Populate strategies list (favorites first).
@@ -848,39 +914,6 @@ impl App {
             let cmd_tx_c = self.cmd_tx.clone();
             ui.on_update_clicked(move || {
                 dispatch(&cmd_tx_c, BackendCmd::Update);
-            });
-        }
-        // App self-update: "Update" downloads + swaps + relaunches; "Check" only
-        // re-resolves the latest release (Settings button).
-        {
-            let cmd_tx_c = self.cmd_tx.clone();
-            let ui_weak = ui.as_weak();
-            ui.on_app_update_clicked(move || {
-                if cfg!(target_os = "macos") {
-                    open_external(concat!(env!("CARGO_PKG_REPOSITORY"), "/releases"));
-                    return;
-                }
-                if let Some(ui) = ui_weak.upgrade() {
-                    ui.set_app_update_downloading(true);
-                    ui.set_app_update_progress(0.0);
-                    ui.set_app_update_msg("".into());
-                }
-                dispatch(&cmd_tx_c, BackendCmd::SelfUpdate);
-            });
-        }
-        {
-            let cmd_tx_c = self.cmd_tx.clone();
-            let ui_weak = ui.as_weak();
-            ui.on_app_check_update_clicked(move || {
-                if cfg!(target_os = "macos") {
-                    open_external(concat!(env!("CARGO_PKG_REPOSITORY"), "/releases"));
-                    return;
-                }
-                if let Some(ui) = ui_weak.upgrade() {
-                    ui.set_app_update_checking(true);
-                    ui.set_app_update_msg("".into());
-                }
-                dispatch(&cmd_tx_c, BackendCmd::CheckSelfUpdate);
             });
         }
         {
@@ -1181,6 +1214,31 @@ impl App {
         }
         let tx_quit = self.cmd_tx.clone();
         tray.on_quit(move || dispatch(&tx_quit, BackendCmd::Quit));
+
+        // A second launch signals a per-user named event instead of poking the
+        // native window from outside: restore through Slint on the UI thread so
+        // a window hidden to the tray gets its component re-instantiated and
+        // repaints (raw ShowWindow leaves it blank). Mirrors the macOS
+        // activation handler below.
+        #[cfg(windows)]
+        {
+            let ui_weak = ui.as_weak();
+            let cmd_tx = self.cmd_tx.clone();
+            if let Err(e) = crate::single_instance::spawn_show_listener(
+                &crate::single_instance::show_event_name(),
+                move || {
+                    let w = ui_weak.clone();
+                    let cmd_tx = cmd_tx.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = w.upgrade() {
+                            show_main_window(&ui, &cmd_tx);
+                        }
+                    });
+                },
+            ) {
+                tracing::warn!("Single-instance show listener unavailable: {e}");
+            }
+        }
 
         #[cfg(target_os = "macos")]
         {
@@ -1536,40 +1594,6 @@ impl App {
                                 ui.set_hosts_dir(hosts_dir.into());
                                 ui.set_hosts_modal_open(true);
                             }
-                            UiEvent::AppUpdateAvailable { latest, .. } => {
-                                ui.set_app_has_update(true);
-                                ui.set_app_latest_version(latest.into());
-                                ui.set_app_update_checking(false);
-                                ui.set_app_update_checked(true);
-                                ui.set_app_update_ok(true);
-                                ui.set_app_update_msg("".into());
-                                // A fresh detection un-dismisses the home banner.
-                                ui.set_app_update_dismissed(false);
-                            }
-                            UiEvent::AppUpToDate { latest } => {
-                                ui.set_app_has_update(false);
-                                ui.set_app_latest_version(latest.into());
-                                ui.set_app_update_checking(false);
-                                ui.set_app_update_checked(true);
-                                ui.set_app_update_ok(true);
-                                ui.set_app_update_msg("".into());
-                            }
-                            UiEvent::AppUpdateProgress { bytes, total } => {
-                                ui.set_app_update_downloading(true);
-                                let pct = match total {
-                                    Some(t) if t > 0 => bytes as f32 / t as f32,
-                                    _ => 0.0,
-                                };
-                                ui.set_app_update_progress(pct);
-                            }
-                            UiEvent::AppUpdateError(err) => {
-                                tracing::error!("Self-update error: {}", err);
-                                ui.set_app_update_checking(false);
-                                ui.set_app_update_downloading(false);
-                                ui.set_app_update_checked(true);
-                                ui.set_app_update_ok(false);
-                                ui.set_app_update_msg(err.into());
-                            }
                         }
                     }
                 });
@@ -1612,37 +1636,34 @@ impl App {
         telegram.start_on_launch();
         if autoupdate {
             let _ = self.cmd_tx.try_send(BackendCmd::CheckUpdate);
-            // Also check whether zapret-ui itself has a newer release.
-            if !cfg!(target_os = "macos") {
-                let _ = self.cmd_tx.try_send(BackendCmd::CheckSelfUpdate);
-            }
         }
         if let Some(cmd) = startup_command(autoengage, last_strategy.as_deref(), &available) {
             let _ = self.cmd_tx.try_send(cmd);
         }
 
         // Push the embedded icon onto the native window as ICON_SMALL/ICON_BIG.
-        // The Slint `icon` property covers the taskbar, but the title-bar small
-        // icon needs WM_SETICON. The window can take a few seconds to appear
-        // (renderer warm-up), so retry on a timer until it lands, then stop.
+        // Slint's `Window.icon` property is not reliably applied on Windows
+        // (the window ends up with no icon at all, so the title bar and taskbar
+        // fall back to the generic executable icon), and a Slint `Timer` started
+        // before the event loop never ticks. A plain worker thread polling for
+        // our top-level window is independent of both: the window can take a few
+        // seconds to appear (renderer warm-up), so retry until it lands, then
+        // re-assert the icon for a short settling period in case the UI thread
+        // touches the window icon while finishing its first frames.
         #[cfg(windows)]
         {
-            let icon_timer = std::rc::Rc::new(slint::Timer::default());
-            let icon_timer_weak = std::rc::Rc::downgrade(&icon_timer);
-            let icon_attempts = std::cell::Cell::new(0u32);
-            icon_timer.start(
-                slint::TimerMode::Repeated,
-                std::time::Duration::from_millis(250),
-                move || {
-                    let n = icon_attempts.get();
-                    icon_attempts.set(n + 1);
-                    if crate::winicon::set_window_icon("zapret-ui") || n >= 40 {
-                        if let Some(t) = icon_timer_weak.upgrade() {
-                            t.stop();
+            std::thread::spawn(|| {
+                let mut settled = 0u32;
+                for _ in 0..150 {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    if crate::winicon::set_window_icon("Zapret Panel") {
+                        settled += 1;
+                        if settled >= 20 {
+                            break;
                         }
                     }
-                },
-            );
+                }
+            });
         }
 
         // Show + `run_event_loop_until_quit` (instead of `ui.run()`) so hiding the
@@ -1665,7 +1686,6 @@ impl App {
         let catalog = self.catalog.clone();
         let tester = self.tester.clone();
         let maintenance = self.maintenance.clone();
-        let self_updater = self.self_updater.clone();
         let event_tx = self.event_tx.clone();
         let config = self.config.clone();
         let state = self.state.clone();
@@ -1850,47 +1870,6 @@ impl App {
                             }
                             Err(e) => {
                                 let _ = event_tx.send(UiEvent::Error(format!("{:#}", e)));
-                            }
-                        }
-                    }
-                    BackendCmd::CheckSelfUpdate => match self_updater.latest_version().await {
-                        Ok(latest) => {
-                            let current = self_updater.current_version();
-                            if crate::zapret::updater::is_update_available(&current, &latest) {
-                                let _ =
-                                    event_tx.send(UiEvent::AppUpdateAvailable { current, latest });
-                            } else {
-                                let _ = event_tx.send(UiEvent::AppUpToDate { latest });
-                            }
-                        }
-                        Err(e) => {
-                            let _ = event_tx.send(UiEvent::AppUpdateError(format!("{:#}", e)));
-                        }
-                    },
-                    BackendCmd::SelfUpdate => {
-                        let event_tx_c = event_tx.clone();
-                        let progress_cb = Box::new(move |bytes, total| {
-                            let _ = event_tx_c.send(UiEvent::AppUpdateProgress { bytes, total });
-                        });
-                        match self_updater.download_and_apply(progress_cb).await {
-                            Ok(_) => {
-                                // The new exe is now on disk at the original path.
-                                // Relaunch it and exit so the user lands on the
-                                // updated build; `--relaunch` makes the new process
-                                // wait for this one to drop the single-instance mutex.
-                                preferences.flush().await;
-                                tracing::info!("Self-update applied — relaunching");
-                                match relaunch_after_update() {
-                                    Ok(_) => std::process::exit(0),
-                                    Err(e) => {
-                                        let _ = event_tx.send(UiEvent::AppUpdateError(format!(
-                                            "Update installed but relaunch failed: {e}. Please restart the app."
-                                        )));
-                                    }
-                                }
-                            }
-                            Err(e) => {
-                                let _ = event_tx.send(UiEvent::AppUpdateError(format!("{:#}", e)));
                             }
                         }
                     }

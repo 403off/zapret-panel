@@ -11,8 +11,8 @@ shared. Only core formats, core lifecycle and OS integration differ:
 
 | Target | Core | Execution | Release artifacts |
 | --- | --- | --- | --- |
-| Windows 10/11 x64 | [`Flowseal/zapret-discord-youtube`](https://github.com/Flowseal/zapret-discord-youtube), `.bat` strategies + `winws2.exe` | Child process or Windows SCM service | `zapret-ui.exe` |
-| macOS 14+ Apple Silicon | [`Flowseal/zapret-mac-discord-youtube`](https://github.com/Flowseal/zapret-mac-discord-youtube), TSV strategies + `utunws` | System launchd service | `zapret-ui-macos-arm64.zip` and `.dmg` |
+| Windows 10/11 x64 | [`Flowseal/zapret-discord-youtube`](https://github.com/Flowseal/zapret-discord-youtube), `.bat` strategies + `winws2.exe` | Child process or Windows SCM service | `zapret-panel.exe` |
+| macOS 14+ Apple Silicon | [`Flowseal/zapret-mac-discord-youtube`](https://github.com/Flowseal/zapret-mac-discord-youtube), TSV strategies + `utunws` | System launchd service | `zapret-panel-macos-arm64.zip` and `.dmg` |
 
 Each release contains both targets at the same version, plus a `.sha256` for
 each artifact. The GUI downloads the appropriate core at runtime; neither core
@@ -37,8 +37,8 @@ is embedded in the app. Intel Mac and Linux are not supported targets.
   locally on the available OS, and state when the other OS has only CI coverage
   or is still unverified. A passing Mac build does not validate Windows FFI,
   and a passing Windows build does not validate launchd or AppKit integration.
-- Keep Windows-only dependencies and APIs target-gated, preserve Windows asset
-  names used by self-update, and keep versioning shared. An incomplete platform
+- Keep Windows-only dependencies and APIs target-gated, keep release asset
+  names stable, and keep versioning shared. An incomplete platform
   build must never publish a partial release. See `docs/RELEASING.md`.
 - Keep background work bounded: no busy polling, idle redraw loops or eagerly
   started optional services. Stop timers while hidden where appropriate and
@@ -65,8 +65,9 @@ so using it here falsely reports a healthy engine as stopped.
 Do not run networking/service integration tests on CI. `cargo test` must remain
 unprivileged and offline; Windows SCM/process tests are platform-gated.
 Build on Apple Silicon with `sh scripts/build-macos.sh`; see `docs/macos.md`.
-App self-update is manual on Mac to preserve the signed `.app` bundle; core
-update remains supported. Keep translated `macos.*` overrides in both catalogs.
+The app itself has no self-updater (removed in this fork); users download new
+releases manually. Core update remains supported. Keep translated `macos.*`
+overrides in both catalogs.
 Slint and slint-build are pinned together to 1.17.1. The tray uses Slint's native
 `SystemTrayIcon`; keep menu dispatch within Slint. A separate tray-icon/muda
 event handler can consume Slint text-edit context-menu actions. Multiple muda
@@ -92,7 +93,7 @@ Native release packaging:
 
 ```powershell
 # Windows, x86_64-pc-windows-msvc
-cargo build --locked --release          # target\release\zapret-ui.exe
+cargo build --locked --release          # target\release\zapret-panel.exe
 ```
 
 ```sh
@@ -113,7 +114,7 @@ Do not commit `.bundle-ref/` (local upstream tree with `winws.exe` / WinDivert).
 ## Architecture
 
 **Single library.** `src/lib.rs` exports the application and shared modules.
-`src/main.rs` is the executable entrypoint and imports `zapret_ui`; do not
+`src/main.rs` is the executable entrypoint and imports `zapret_panel`; do not
 redeclare library modules in the binary. Generated Slint types are included
 once in `src/app/mod.rs` and reused by `examples/ui_only.rs`. Share these types
 instead of compiling a second copy of the UI for mocks.
@@ -122,16 +123,17 @@ instead of compiling a second copy of the UI for mocks.
 used by settings, downloaded core, logs and instance state; do not duplicate OS
 path resolution. Upstream ZapretMac data remains in its own directory.
 `src/download.rs` handles common bounded streaming downloads, progress and
-SHA-256; core installation and app self-update reuse it. Keep core-specific
+SHA-256; core installation and core updates reuse it. Keep core-specific
 validation and platform-specific installation outside this transfer helper.
-`src/release_feed.rs` parses Atom release entry links for both GUI and Mac core
+`src/release_feed.rs` parses Atom release entry links for GUI and Mac core
 updates; do not duplicate feed parsing or infer a release from note/title text.
+The app itself has no self-updater (it was removed in this fork).
 
-**Ports-and-adapters.** `src/ports.rs` defines eight traits — `Installer`,
-`SelfUpdater`, `Runner`, `ServiceCtl`, `StrategyCatalog`, `StrategyTester`,
+**Ports-and-adapters.** `src/ports.rs` defines seven traits — `Installer`,
+`Runner`, `ServiceCtl`, `StrategyCatalog`, `StrategyTester`,
 `Maintenance`, `TelegramProxy`. `src/contracts.rs` holds the shared types (`Strategy`,
 `RuntimeStatus`, `BackendCmd`, `UiEvent`). Concrete adapters live under
-`src/zapret/` (plus `src/selfupdate.rs` for the app binary itself).
+`src/zapret/` and the other `src/` modules.
 
 **Orchestrator** is `src/app/mod.rs` (not a single `app.rs`). It owns
 `Arc<dyn Trait>` handles and never depends on a concrete adapter —
@@ -218,20 +220,12 @@ successful core install (or a check that finds no newer version) emit
   latency. Report unsupported checks separately. The Windows baseline is
   diagnostic. macOS keeps its existing reachability probes.
 - **`service.rs`** (`WindowsServiceCtl`) — SCM via `windows-service`, name
-  `"zapret"`. Install stages into `%ProgramData%\zapret-ui\zapret`, locks
-  ACLs, re-resolves the strategy against that copy. Deletes a pre-existing
-  *owned* service first; refuses a same-named service that is not ours.
+  `"zapret-panel"` (`SERVICE_NAME`). Install stages into
+  `%ProgramData%\zapret-panel\zapret`, locks ACLs, re-resolves the strategy
+  against that copy. Deletes a pre-existing *owned* service first (including a
+  legacy `"zapret"` registration); refuses a same-named service that is not ours.
 - **`elevation.rs`** — `check_elevation()` → `Err(anyhow!("NeedsElevation"))`
   when not admin.
-- **`src/selfupdate.rs`** (`GithubSelfUpdater`) — updates **zapret-ui itself**,
-  not the core. Candidates from `releases.atom` (no `api.github.com`); bare tags
-  and incomplete releases are skipped until the target's artifact + valid
-  `.sha256` are available (`zapret-ui.exe` on Windows, ARM64 ZIP on Mac).
-  Windows downloads/verifies the exe and performs a rename-self swap, with
-  `cleanup_old_binary()` at startup. After a successful swap the orchestrator
-  calls `relaunch_after_update()` (`--relaunch`) and `process::exit(0)`.
-  Mac update detection opens the release for manual replacement of the whole
-  signed `.app`; never replace just its executable.
 
 ### Telegram proxy
 
@@ -248,8 +242,8 @@ zapret core, strategy testing and elevation.
 `src/app/telegram.rs` serializes user actions with an on-demand task + mutex,
 outside the core command queue so a download cannot block Stop. UI updates still
 go through `UiEvent`. Settings are saved before Start; edit only while stopped.
-Hiding the blue entry in the sidebar footer, immediately above the status pill,
-also stops the proxy. Its page is instantiated only while selected
+Hiding the Telegram entry in the sidebar and on the Home tiles also stops the
+proxy. Its page is instantiated only while selected
 (`ui/pages/telegram.slint`); keep mocks in `ui_only` synced.
 
 `protocol.rs` implements MTProxy SHA256/AES-256-CTR key derivation and stream
@@ -290,7 +284,7 @@ with quoted args `--elevated-task=… [--strategy=…] --install-dir=… --resul
 --nonce=…`. `main.rs::parse_args` runs `run_elevated_task` against a fresh
 `WindowsServiceCtl`, writes the nonce result file, and exits — no UI. The
 parent awaits `wait_for_elevated_result`. Service-mode copies the install into
-admin-only `%ProgramData%\zapret-ui\zapret` and points LocalSystem at *that*
+admin-only `%ProgramData%\zapret-panel\zapret` and points LocalSystem at *that*
 path, never `%APPDATA%`.
 
 **macOS GUI always stays unelevated**, including release builds and probes.
@@ -324,12 +318,23 @@ full-window redraw every frame for the whole bypass session.
 #### Icon geometry and visual verification (required)
 
 - Preserve the user's chosen information density and available controls. Do not
-  replace the full dashboard with a simplified view or hide existing service,
-  strategy, version and tuning information unless the user asks for it. Keep
-  the full dashboard and its automatic strategy selection action. Keep core
-  installation errors inside Home/Settings; do not add global control/error
-  strips above unrelated pages. Verify Strategies, Tester, Logs and Settings as well as Home after
-  changing the shared window layout.
+  hide existing service, strategy, version and tuning information unless the
+  user asks for it. `ui/pages/home.slint` is the gothic hero page
+  (glowing power button on a dark cathedral backdrop, serif title, strategy
+  picker with sliders button, Telegram/Monitor/Autopilot tiles, service
+  availability cards, stats strip with traffic/protocol/uptime/mode); the full
+  dashboard with its automatic strategy selection action lives in
+  `ui/pages/zapret.slint` (sidebar `Zapret`). The Telegram tile starts the
+  local proxy and opens the `tg://` link automatically (pending-open flag in
+  `main_window.slint` + `on_telegram_connect`). The sidebar is a collapsible
+  icon rail (`sidebar_collapsed`, 252px <-> 76px) with grouped captions and a
+  footer status card. Keep core installation errors inside
+  Home/Zapret/Settings; do not add global control/error strips above unrelated
+  pages. Every page caps its content (`width: min(parent.width, ...)`) and uses
+  leading/trailing `Rectangle { horizontal-stretch: 1; }` spacers inside the
+  surrounding `HorizontalLayout` so content stays centered in the main area.
+  Verify Strategies, Tester, Monitor, Telegram, Logs, Settings and About as
+  well as Home and Zapret after changing the shared window layout.
 - Reuse `Icon` and `Spinner`; keep their wrapper width bound to `size`, with
   `horizontal-stretch: 0`. The inner Image must have explicit width and height.
   A fixed-size Image inside an unconstrained layout can stay at the left edge
@@ -347,8 +352,8 @@ full-window redraw every frame for the whole bypass session.
   when they swap Icon/Spinner; check centers, clipping, text gaps and button
   alignment. Keep snapshots under ignored `target/ui-review/`. If a theme,
   display scale or platform cannot be checked, state that limitation.
-- Use the existing `ZAPRET_UI_PREVIEW_PAGE`, `SIZE`, `THEME`, `LANG`, `STATE`
-  and `SNAPSHOT` hooks (each with the `ZAPRET_UI_PREVIEW_` prefix) for reproducible
+- Use the existing `ZAPRET_PANEL_PREVIEW_PAGE`, `SIZE`, `THEME`, `LANG`, `STATE`,
+  `COLLAPSED` and `SNAPSHOT` hooks (each with the `ZAPRET_PANEL_PREVIEW_` prefix) for reproducible
   mock screenshots. Extend the mock states when necessary; do not launch real
   bypass processes or alter system settings just to inspect layout.
 
@@ -384,27 +389,30 @@ and fires `set_language` to persist. `examples/ui_only.rs` must register
 - Strategies are discovered at runtime by the target's `LocalStrategyCatalog`
   (`.bat` on Windows, TSV on Mac). There is no hardcoded list
   (`src/zapret/strategies.rs` and `tools/extract_strategies.rs` are gone).
-- Per-user app data lives in `%APPDATA%\zapret-ui\` on Windows and
-  `~/Library/Application Support/zapret-ui/` on Mac: `config.toml`, downloaded
+- Per-user app data lives in `%APPDATA%\zapret-panel\` on Windows and
+  `~/Library/Application Support/zapret-panel/` on Mac: `config.toml`, downloaded
   core in `zapret/` (`install_dir_override`), and `logs/app.log`. Mac upstream
   lists live separately in `~/Library/Application Support/ZapretMac/`.
   `AppConfig::load` self-heals a corrupt file by renaming it to `.toml.bak`.
 - Logging (`src/log.rs`) tees `tracing` to the rolling file *and* the
   broadcast that feeds the Logs page. Timestamps are local RFC 3339.
-  The Logs page shows `HH:MM:SS` and shortens `zapret_ui::…::module:` to the
+  The Logs page shows `HH:MM:SS` and shortens `zapret_panel::…::module:` to the
   last segment (`ui_models::parse_log_line`).
 - Single-instance: named mutex on Windows (`src/single_instance.rs`), advisory
   file lock and activation socket on macOS (`src/platform/macos/single_instance.rs`).
-  A second process launch focuses the existing window.
-- Tests import production code from `zapret_ui` by default. Do not duplicate
+  A second process launch signals the first one (named auto-reset show event on
+  Windows, activation datagram on macOS); the running instance restores its
+  window through Slint (`ui.show()`) on the UI thread. Never reveal a window
+  hidden via `ui.hide()` with a raw Win32 `ShowWindow` — it stays blank.
+- Tests import production code from `zapret_panel` by default. Do not duplicate
   the full module tree using `#[path]`: this creates separate global state and
   causes tests to compile/run the same modules more than once. A narrowly scoped
   `#[path]` is allowed for a pure adapter deliberately tested on the other OS
   (for example, the Windows `.bat` catalog fixtures on Mac). Native process/SCM
   tests remain Windows-gated; pure Mac bundle/catalog tests can run on Windows.
-- CI (`.github/workflows/release.yml`) uses one native matrix: Windows x64 on
-  `windows-2022`, Apple Silicon on `macos-15`. Both run formatting, clippy,
-  offline tests and native packaging for PRs, supported branch pushes and manual
-  runs. Only a pushed `v*` tag publishes: both jobs must pass, then all EXE/ZIP/DMG
-  assets and checksums are uploaded to a draft, verified and published together.
-  Mac builds use an ad-hoc signature by default. See `docs/RELEASING.md`.
+- CI (`.github/workflows/ci.yml`) runs on Windows x64 (`windows-2022`) for pushes,
+  PRs and manual runs: formatting, clippy with denied warnings, offline tests,
+  release binary build and portable EXE artifact. Releases (portable EXE + NSIS
+  installer + checksums) are built locally on Windows and published manually as
+  described in `docs/RELEASING.md`; macOS builds from `scripts/build-macos.sh`
+  are not published here.

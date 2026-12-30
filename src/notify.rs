@@ -12,8 +12,8 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 
 /// Our AppUserModelID. Stable so the registry entry is reused across runs.
-const APP_ID: &str = "Flowseal.ZapretUI";
-const APP_DISPLAY_NAME: &str = "Zapret UI";
+const APP_ID: &str = "ZapretPanel.App";
+const APP_DISPLAY_NAME: &str = "Zapret Panel";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[link(name = "shell32")]

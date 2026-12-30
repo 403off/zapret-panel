@@ -7019,8 +7019,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "zapret-ui"
-version = "0.3.0"
+name = "zapret-panel"
+version = "1.0.0"
 dependencies = [
  "aes",
  "anyhow",

@@ -3,12 +3,12 @@
 use std::rc::Rc;
 
 use slint::{ComponentHandle, Model};
-use zapret_ui::app::{
+use zapret_panel::app::{
     I18n, LogLineItem, MainWindow, MonitorRound, MonitorTarget, StrategyItem, TestResultItem,
     TrafficSample,
 };
-use zapret_ui::contracts::*;
-use zapret_ui::ports::*;
+use zapret_panel::contracts::*;
+use zapret_panel::ports::*;
 
 // --- Mock implementations of all ports ---
 
@@ -149,8 +149,8 @@ fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt::init();
 
     #[cfg(target_os = "macos")]
-    zapret_ui::winenv::init_window_backend(
-        &std::env::var("ZAPRET_UI_PREVIEW_THEME").unwrap_or_else(|_| "system".into()),
+    zapret_panel::winenv::init_window_backend(
+        &std::env::var("ZAPRET_PANEL_PREVIEW_THEME").unwrap_or_else(|_| "system".into()),
     )?;
     let ui = MainWindow::new()?;
     {
@@ -197,7 +197,7 @@ fn main() -> anyhow::Result<()> {
     // The Settings → Language control flips `I18n.lang` itself, so switching
     // works in the preview without a persistence backend.
     ui.global::<I18n>()
-        .on_t(|lang, key| zapret_ui::i18n::tr(lang.as_str(), key.as_str()).into());
+        .on_t(|lang, key| zapret_panel::i18n::tr(lang.as_str(), key.as_str()).into());
     ui.global::<I18n>().set_lang("ru".into());
     ui.on_set_language(|code| println!("UI: Set language: {}", code));
 
@@ -233,7 +233,7 @@ fn main() -> anyhow::Result<()> {
                 let items: Vec<StrategyItem> = list
                     .iter()
                     .map(|s| {
-                        let (pretty, alt) = zapret_ui::contracts::split_alt(&s.id);
+                        let (pretty, alt) = zapret_panel::contracts::split_alt(&s.id);
                         StrategyItem {
                             id: s.id.as_str().into(),
                             display_name: s.display_name.as_str().into(),
@@ -298,6 +298,24 @@ fn main() -> anyhow::Result<()> {
     }
     ui.on_open_log_file_clicked(|| println!("UI: Open log file clicked"));
     ui.on_open_url_clicked(|url| println!("UI: Open URL: {}", url));
+    if let Ok(path) = std::env::var("ZAPRET_PANEL_PREVIEW_BACKGROUND") {
+        if let Ok(image) = slint::Image::load_from_path(std::path::Path::new(&path)) {
+            ui.set_hero_background(image);
+            ui.set_background_path(path.into());
+        }
+    }
+    ui.on_choose_background_clicked(|| println!("UI: Choose background clicked"));
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_reset_background_clicked(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_hero_background(slint::Image::default());
+                ui.set_background_path("".into());
+                ui.set_background_failed(false);
+            }
+        });
+    }
+    ui.on_open_author_group_clicked(|| println!("UI: Open author Telegram group"));
 
     // Telegram preview is entirely local mock state: no socket, crypto or config.
     {
@@ -373,13 +391,14 @@ fn main() -> anyhow::Result<()> {
             // Settle the mock round before the snapshot's scroll hook runs.
             slint::Timer::single_shot(std::time::Duration::from_millis(200), move || {
                 if let Some(ui) = weak.upgrade() {
-                    let failed = std::env::var("ZAPRET_UI_PREVIEW_STATE").as_deref() == Ok("error");
+                    let failed =
+                        std::env::var("ZAPRET_PANEL_PREVIEW_STATE").as_deref() == Ok("error");
                     let targets = [
                         ("YouTube", "www.youtube.com", 84),
                         ("Discord", "discord.com", 112),
                         ("Telegram", "web.telegram.org", 96),
-                        ("Google", "www.google.com", 37),
                         ("Cloudflare", "www.cloudflare.com", 46),
+                        ("Google", "www.google.com", 37),
                     ]
                     .map(|(name, host, latency)| {
                         let successes = if failed && name == "Telegram" {
@@ -847,7 +866,7 @@ fn main() -> anyhow::Result<()> {
     ui.set_minimize_to_tray(true);
     ui.set_autoengage(false);
     ui.set_theme("system".into());
-    ui.set_system_is_dark(zapret_ui::winenv::system_is_dark());
+    ui.set_system_is_dark(zapret_panel::winenv::system_is_dark());
     ui.on_set_notifications(|on| println!("UI: Set notifications: {}", on));
     ui.on_set_autostart(|on| println!("UI: Set autostart: {}", on));
     ui.on_set_autoupdate_check(|on| println!("UI: Set autoupdate check: {}", on));
@@ -859,7 +878,7 @@ fn main() -> anyhow::Result<()> {
         ui.on_set_theme(move |theme| {
             #[cfg(target_os = "macos")]
             if let Some(ui) = ui_weak.upgrade() {
-                zapret_ui::winenv::apply_window_theme(ui.window(), &theme);
+                zapret_panel::winenv::apply_window_theme(ui.window(), &theme);
             }
             println!("UI: Set theme: {}", theme);
         });
@@ -885,7 +904,7 @@ fn main() -> anyhow::Result<()> {
             1,
             "16:14:34",
             "INFO",
-            "app: zapret-ui started in UI-only mode",
+            "app: zapret-panel started in UI-only mode",
         ),
         mk(
             2,
@@ -922,79 +941,32 @@ fn main() -> anyhow::Result<()> {
     ui.set_log_lines(Rc::new(slint::VecModel::from(log_lines)).into());
     ui.set_log_text(log_text.into());
 
-    // App version + repo for the stats strip / about page.
+    // App version for the stats strip / about page.
     ui.set_app_version(env!("APP_VERSION").into());
-    ui.set_repo_url(env!("CARGO_PKG_REPOSITORY").into());
 
-    // App self-update preview: seed a pending update so the home banner, the
-    // About row pill and the Settings row are all visible. The mock callbacks
-    // animate a fake download to completion (no real swap/relaunch).
-    ui.set_app_has_update(true);
-    ui.set_app_latest_version("v0.3.0-mock".into());
-    ui.set_app_update_checked(true);
-    ui.set_app_update_ok(true);
-    {
-        let ui_weak = ui.as_weak();
-        ui.on_app_update_clicked(move || {
-            println!("UI: App update clicked");
-            let ui_weak = ui_weak.clone();
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.set_app_update_downloading(true);
-                ui.set_app_update_progress(0.0);
-            }
-            // Step a fake download to 100%, then clear the update state.
-            for step in 1..=5 {
-                let ui_weak = ui_weak.clone();
-                slint::Timer::single_shot(
-                    std::time::Duration::from_millis(300 * step),
-                    move || {
-                        if let Some(ui) = ui_weak.upgrade() {
-                            let p = step as f32 / 5.0;
-                            ui.set_app_update_progress(p);
-                            if step == 5 {
-                                ui.set_app_update_downloading(false);
-                                ui.set_app_has_update(false);
-                            }
-                        }
-                    },
-                );
-            }
-        });
-    }
-    {
-        let ui_weak = ui.as_weak();
-        ui.on_app_check_update_clicked(move || {
-            println!("UI: App check-update clicked");
-            let ui_weak = ui_weak.clone();
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.set_app_update_checking(true);
-            }
-            slint::Timer::single_shot(std::time::Duration::from_millis(800), move || {
-                if let Some(ui) = ui_weak.upgrade() {
-                    ui.set_app_update_checking(false);
-                    ui.set_app_update_checked(true);
-                }
-            });
-        });
-    }
+    ui.set_accent("purple".into());
+    ui.on_set_accent(|accent| println!("UI: Set accent: {}", accent));
 
     // Preview hooks for screenshot-driven UI iteration: jump straight to a page
     // and/or force a window size, e.g.
-    //   ZAPRET_UI_PREVIEW_PAGE=tester ZAPRET_UI_PREVIEW_SIZE=940x900 cargo run --example ui_only
+    //   ZAPRET_PANEL_PREVIEW_PAGE=strategies ZAPRET_PANEL_PREVIEW_SIZE=940x900 cargo run --example ui_only
     // The tester page also gets its mock results filled in so the ranked list renders.
-    if let Ok(error) = std::env::var("ZAPRET_UI_PREVIEW_ERROR") {
+    if let Ok(error) = std::env::var("ZAPRET_PANEL_PREVIEW_ERROR") {
         ui.set_core_error(error.into());
     }
-    if let Ok(theme) = std::env::var("ZAPRET_UI_PREVIEW_THEME") {
+    if let Ok(theme) = std::env::var("ZAPRET_PANEL_PREVIEW_THEME") {
         ui.set_theme(theme.into());
     }
-    if let Ok(lang) = std::env::var("ZAPRET_UI_PREVIEW_LANG") {
+    if let Ok(lang) = std::env::var("ZAPRET_PANEL_PREVIEW_LANG") {
         ui.global::<I18n>().set_lang(lang.into());
     }
 
-    if let Ok(id) = std::env::var("ZAPRET_UI_PREVIEW_SELECTED") {
+    if std::env::var("ZAPRET_PANEL_PREVIEW_COLLAPSED").as_deref() == Ok("true") {
+        ui.set_sidebar_collapsed(true);
+    }
+    if let Ok(id) = std::env::var("ZAPRET_PANEL_PREVIEW_SELECTED") {
         if let Some(strategy) = MockCatalog.by_id(&id) {
-            let (pretty, alt) = zapret_ui::contracts::split_alt(&strategy.id);
+            let (pretty, alt) = zapret_panel::contracts::split_alt(&strategy.id);
             ui.set_selected_strategy(strategy.id.as_str().into());
             ui.set_selected_item(StrategyItem {
                 id: strategy.id.as_str().into(),
@@ -1007,27 +979,28 @@ fn main() -> anyhow::Result<()> {
             });
         }
     }
-    if let Ok(admin) = std::env::var("ZAPRET_UI_PREVIEW_ADMIN") {
+    if let Ok(admin) = std::env::var("ZAPRET_PANEL_PREVIEW_ADMIN") {
         ui.set_is_admin(admin != "false");
     }
-    if let Ok(updates) = std::env::var("ZAPRET_UI_PREVIEW_UPDATES") {
+    if let Ok(updates) = std::env::var("ZAPRET_PANEL_PREVIEW_UPDATES") {
         if updates == "false" {
-            ui.set_app_has_update(false);
             ui.set_has_update(false);
         }
     }
-    if let Ok(state) = std::env::var("ZAPRET_UI_PREVIEW_STATE") {
+    if let Ok(state) = std::env::var("ZAPRET_PANEL_PREVIEW_STATE") {
         match state.as_str() {
             "active" => {
                 set_mock_running(&ui);
                 let strategy = MockCatalog.by_id("general (ALT2)").unwrap();
+                let (pretty, alt) = zapret_panel::contracts::split_alt(&strategy.id);
                 ui.set_status_active_strategy(strategy.id.as_str().into());
                 ui.set_status_winws_pid(4242);
                 ui.set_status_uptime(3725);
                 ui.set_active_item(StrategyItem {
                     id: strategy.id.as_str().into(),
                     display_name: strategy.display_name.as_str().into(),
-                    pretty: strategy.display_name.as_str().into(),
+                    pretty: pretty.into(),
+                    alt: alt.into(),
                     ..Default::default()
                 });
             }
@@ -1065,14 +1038,14 @@ fn main() -> anyhow::Result<()> {
             _ => {}
         }
     }
-    if let Ok(page) = std::env::var("ZAPRET_UI_PREVIEW_PAGE") {
+    if let Ok(page) = std::env::var("ZAPRET_PANEL_PREVIEW_PAGE") {
         ui.set_current_page(if page.starts_with("telegram") {
             "telegram".into()
         } else {
             page.as_str().into()
         });
         if page.starts_with("telegram") {
-            let preview_state = std::env::var("ZAPRET_UI_PREVIEW_STATE").unwrap_or_default();
+            let preview_state = std::env::var("ZAPRET_PANEL_PREVIEW_STATE").unwrap_or_default();
             if matches!(
                 preview_state.as_str(),
                 "relay" | "relay-active" | "relay-error"
@@ -1085,7 +1058,7 @@ fn main() -> anyhow::Result<()> {
             {
                 ui.invoke_telegram_start();
             }
-            if std::env::var("ZAPRET_UI_PREVIEW_STATE").as_deref() == Ok("starting") {
+            if std::env::var("ZAPRET_PANEL_PREVIEW_STATE").as_deref() == Ok("starting") {
                 ui.set_telegram_busy(true);
             }
             if matches!(preview_state.as_str(), "error" | "relay-error") {
@@ -1095,7 +1068,7 @@ fn main() -> anyhow::Result<()> {
         }
         if page == "monitor"
             && matches!(
-                std::env::var("ZAPRET_UI_PREVIEW_STATE").as_deref(),
+                std::env::var("ZAPRET_PANEL_PREVIEW_STATE").as_deref(),
                 Ok("active" | "error")
             )
         {
@@ -1104,12 +1077,12 @@ fn main() -> anyhow::Result<()> {
             ui.set_telegram_connections(6);
         }
         if page == "monitor"
-            && std::env::var("ZAPRET_UI_PREVIEW_STATE").as_deref() == Ok("checking")
+            && std::env::var("ZAPRET_PANEL_PREVIEW_STATE").as_deref() == Ok("checking")
         {
             ui.set_monitor_checking(true);
         }
         if page == "monitor" {
-            match std::env::var("ZAPRET_UI_PREVIEW_STATE").as_deref() {
+            match std::env::var("ZAPRET_PANEL_PREVIEW_STATE").as_deref() {
                 Ok("empty") => {
                     ui.set_monitor_history(Default::default());
                     ui.set_monitor_rx("—".into());
@@ -1129,14 +1102,22 @@ fn main() -> anyhow::Result<()> {
                 _ => {}
             }
         }
-        if page == "tester" && std::env::var("ZAPRET_UI_PREVIEW_AUTO").as_deref() != Ok("true") {
+        if page == "home"
+            && matches!(
+                std::env::var("ZAPRET_PANEL_PREVIEW_STATE").as_deref(),
+                Ok("active" | "error")
+            )
+        {
+            ui.invoke_monitor_probe();
+        }
+        if page == "tester" && std::env::var("ZAPRET_PANEL_PREVIEW_AUTO").as_deref() != Ok("true") {
             ui.invoke_test_start_clicked();
         }
     }
-    if std::env::var("ZAPRET_UI_PREVIEW_AUTO").as_deref() == Ok("true") {
+    if std::env::var("ZAPRET_PANEL_PREVIEW_AUTO").as_deref() == Ok("true") {
         ui.invoke_auto_engage_clicked();
     }
-    if let Ok(size) = std::env::var("ZAPRET_UI_PREVIEW_SIZE") {
+    if let Ok(size) = std::env::var("ZAPRET_PANEL_PREVIEW_SIZE") {
         if let Some((w, h)) = size.split_once('x') {
             if let (Ok(w), Ok(h)) = (w.parse::<f32>(), h.parse::<f32>()) {
                 ui.window().set_size(slint::LogicalSize::new(w, h));
@@ -1145,9 +1126,9 @@ fn main() -> anyhow::Result<()> {
     }
 
     // Optional renderer snapshot for reproducible visual QA, no desktop capture.
-    if let Ok(path) = std::env::var("ZAPRET_UI_PREVIEW_SNAPSHOT") {
+    if let Ok(path) = std::env::var("ZAPRET_PANEL_PREVIEW_SNAPSHOT") {
         // Exercise the actual wheel event path when reviewing clipped forms.
-        let scroll = std::env::var("ZAPRET_UI_PREVIEW_SCROLL").unwrap_or_default();
+        let scroll = std::env::var("ZAPRET_PANEL_PREVIEW_SCROLL").unwrap_or_default();
         if matches!(scroll.as_str(), "bottom" | "services") {
             let delta_y = if scroll == "services" {
                 -430.0
@@ -1175,7 +1156,7 @@ fn main() -> anyhow::Result<()> {
             });
         }
         let weak = ui.as_weak();
-        let delay = std::env::var("ZAPRET_UI_PREVIEW_SNAPSHOT_DELAY_MS")
+        let delay = std::env::var("ZAPRET_PANEL_PREVIEW_SNAPSHOT_DELAY_MS")
             .ok()
             .and_then(|value| value.parse::<u64>().ok())
             .unwrap_or(1000);

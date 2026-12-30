@@ -103,7 +103,7 @@ async fn fetch_directory() -> Result<Vec<String>> {
         .build()?;
     let mut response = client
         .get(DIRECTORY)
-        .header(reqwest::header::USER_AGENT, "zapret-ui")
+        .header(reqwest::header::USER_AGENT, "zapret-panel")
         .send()
         .await?;
     if !response.status().is_success() {
@@ -126,6 +126,9 @@ pub(super) struct Relay {
     preferred: Mutex<BTreeMap<u16, String>>,
     cursor: AtomicUsize,
     pub dials: Semaphore,
+    /// Separate permits for plain-WS (port 80) relay hedges, so a batch of
+    /// hung TLS handshakes can never starve the fallback that actually works.
+    pub plain_dials: Semaphore,
 }
 
 impl Relay {
@@ -136,6 +139,7 @@ impl Relay {
             preferred: Mutex::new(BTreeMap::new()),
             cursor: AtomicUsize::new(0),
             dials: Semaphore::new(8),
+            plain_dials: Semaphore::new(8),
         })
     }
 
@@ -248,5 +252,6 @@ mod tests {
         assert_eq!(candidates.len(), MAX_ATTEMPTS);
         assert!(relay.cached.get().is_none());
         assert_eq!(relay.dials.available_permits(), 8);
+        assert_eq!(relay.plain_dials.available_permits(), 8);
     }
 }

@@ -11,13 +11,14 @@ import { Palette } from "std-widgets.slint";
 import { I18n } from "i18n.slint";
 import { BrandMark } from "components/brand_mark.slint";
 import { StatusDot } from "components/status_dot.slint";
+import { Icon } from "components/icon.slint";
 import { HostsDialog } from "components/hosts_dialog.slint";
 import { TelegramPage } from "pages/telegram.slint";
 import { MonitorPage } from "pages/monitor.slint";
 import { AdminBanner } from "components/admin_banner.slint";
-import { UpdateBanner } from "components/update_banner.slint";
 import { AppButton } from "components/button.slint";
 import { HomePage } from "pages/home.slint";
+import { ZapretPage } from "pages/zapret.slint";
 import { StrategiesPage } from "pages/strategies.slint";
 import { TesterPage } from "pages/tester.slint";
 import { SettingsPage } from "pages/settings.slint";
@@ -27,23 +28,86 @@ import { AboutPage } from "pages/about.slint";
 export { StrategyItem, AppStatus, LogLineItem, TestResultItem, MonitorTarget, TrafficSample, MonitorRound, I18n }
 
 // ── Sidebar nav row ──
+// Collapsed mode keeps only the icon (centred) while the label fades and
+// slides sideways under the sidebar's clip.
 component NavItem inherits Rectangle {
-    in property <bool> branded: false;
-    in property <color> accent: ThemePalette.accent;
     in property <string> label;
     in property <image> icon;
     in property <bool> active;
-    // Draws an accent dot on the right to nudge the user toward this tab (used to
-    // point a freshly-installed user at Strategies). Suppressed once active.
-    in property <bool> attention: false;
-    callback clicked;
+    in property <bool> collapsed: false;
+    callback clicked();
 
-    height: 42px;
-    border-radius: ThemePalette.r-8;
-    border-width: root.active ? 1px : 0px;
-    border-color: root.branded ? ThemePalette.info-soft : ThemePalette.accent-border;
-    background: root.active ? (root.branded ? ThemePalette.info-soft : ThemePalette.accent-surface)
+    height: 40px;
+    border-radius: ThemePalette.r-10;
+    border-width: 1px;
+    border-color: root.active ? ThemePalette.accent-border.transparentize(0.25) : transparent;
+    background: root.active ? ThemePalette.accent-surface
         : (ta.has-hover ? ThemePalette.surface-hover : transparent);
+    clip: true;
+    animate background, border-color { duration: 140ms; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        x: root.collapsed ? (parent.width - self.width) / 2 : 13px;
+        y: (parent.height - self.height) / 2;
+        width: 20px;
+        height: 20px;
+        alignment: center;
+        animate x { duration: 220ms; easing: ease-in-out; }
+        Image {
+            source: root.icon;
+            width: 18px;
+            height: 18px;
+            colorize: root.active ? ThemePalette.accent-text : (ta.has-hover ? ThemePalette.text : ThemePalette.text-3);
+            animate colorize { duration: 140ms; }
+        }
+    }
+    Text {
+        x: root.collapsed ? 48px : 42px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 52px;
+        text: root.label;
+        font-family: ThemePalette.font-sans;
+        font-size: ThemePalette.fs-14;
+        font-weight: root.active ? 600 : 500;
+        color: root.active ? ThemePalette.accent-text : ThemePalette.text-2;
+        vertical-alignment: center;
+        overflow: elide;
+        opacity: root.collapsed ? 0.0 : 1.0;
+        animate color, opacity, x { duration: 200ms; easing: ease-in-out; }
+    }
+}
+
+// Uppercase section caption between nav groups.
+component NavGroup inherits Text {
+    in property <bool> collapsed: false;
+    height: 18px;
+    vertical-alignment: center;
+    font-family: ThemePalette.font-sans;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1.4px;
+    color: ThemePalette.text-4;
+    opacity: root.collapsed ? 0.0 : 1.0;
+    animate opacity { duration: 160ms; }
+    @children
+}
+
+// ── Sidebar footer state row (dot · label · вкл/выкл) ──
+component StateLine inherits Rectangle {
+    in property <string> label;
+    in property <bool> on: false;
+    in property <bool> collapsed: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: ThemePalette.r-8;
+    background: ta.has-hover ? ThemePalette.surface-hover : transparent;
+    clip: true;
     animate background { duration: 120ms; }
 
     ta := TouchArea {
@@ -51,62 +115,42 @@ component NavItem inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            width: 16px;
-            Image {
-                source: root.icon;
-                width: 16px;
-                height: 16px;
-                colorize: root.branded ? root.accent : root.active ? ThemePalette.accent-text : ThemePalette.text-3;
-                animate colorize { duration: 120ms; }
-            }
-        }
-        Text {
-            text: root.label;
-            font-family: ThemePalette.font-sans;
-            font-size: ThemePalette.fs-13;
-            font-weight: root.active ? 600 : 500;
-            color: root.branded ? root.accent : (root.active ? ThemePalette.accent-text : ThemePalette.text-2);
-            vertical-alignment: center;
-            animate color { duration: 120ms; }
-        }
-        Rectangle { horizontal-stretch: 1; }
-        if root.attention && !root.active : VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 7px;
-                height: 7px;
-                border-radius: 3.5px;
-                background: root.accent;
-            }
-        }
+    Rectangle {
+        x: root.collapsed ? (parent.width - self.width) / 2 : 10px;
+        y: (parent.height - self.height) / 2;
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: root.on ? ThemePalette.ok : ThemePalette.text-4;
+        animate x, background { duration: 220ms; easing: ease-in-out; }
     }
-}
-
-// ── Sidebar theme toggle (sun / moon / system) ──
-component ThemeToggleBtn inherits Rectangle {
-    in property <image> icon;
-    in property <bool> active;
-    callback clicked;
-    horizontal-stretch: 1;
-    // No fixed height: fill the toolbar row so the icon stays vertically centered
-    // (a HorizontalLayout top-aligns fixed-height children — see BrandMark).
-    border-radius: ThemePalette.r-6;
-    border-width: root.active ? 1px : 0px;
-    border-color: ThemePalette.border;
-    background: root.active ? ThemePalette.surface : (theme-ta.has-hover ? ThemePalette.surface-hover : transparent);
-    animate background { duration: 120ms; }
-    Image {
-        source: root.icon;
-        width: 15px; height: 15px;
-        colorize: root.active ? ThemePalette.text : ThemePalette.text-3;
+    Text {
+        x: 26px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 82px;
+        text: root.label;
+        font-family: ThemePalette.font-sans;
+        font-size: ThemePalette.fs-13;
+        color: ThemePalette.text-2;
+        vertical-alignment: center;
+        overflow: elide;
+        opacity: root.collapsed ? 0.0 : 1.0;
+        animate opacity { duration: 180ms; }
     }
-    theme-ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Text {
+        x: parent.width - 54px;
+        y: (parent.height - self.height) / 2;
+        width: 44px;
+        text: root.on ? I18n.t(I18n.lang, "sidebar.on") : I18n.t(I18n.lang, "sidebar.off");
+        horizontal-alignment: right;
+        font-family: ThemePalette.font-sans;
+        font-size: ThemePalette.fs-12;
+        font-weight: 500;
+        color: root.on ? ThemePalette.ok : ThemePalette.text-4;
+        vertical-alignment: center;
+        opacity: root.collapsed ? 0.0 : 1.0;
+        animate opacity, color { duration: 180ms; }
+    }
 }
 
 // Lightweight page containers: no opacity layers or page-sized animations.
@@ -118,20 +162,20 @@ component Fade inherits Rectangle {
 }
 
 export component MainWindow inherits Window {
-    title: "zapret-ui";
+    title: "Zapret Panel";
     icon: root.app_icon;
-    preferred-width: 1080px;
-    preferred-height: 880px;
-    min-width: 920px;
-    min-height: 640px;
+    preferred-width: 1180px;
+    preferred-height: 900px;
+    min-width: 940px;
+    min-height: 660px;
     background: ThemePalette.bg;
 
     // Window/taskbar icon (set from Rust).
     in property <image> app_icon;
     // This app's version string (from Cargo, set by Rust).
     in-out property <string> app_version: "";
-    // This app's GitHub repository URL (from Cargo, set by Rust).
-    in-out property <string> repo_url: "";
+    // Collapsible icon rail: expanded 248px <-> collapsed 76px, animated.
+    in-out property <bool> sidebar_collapsed: false;
 
     // ── Status (set from Rust) ──
     in-out property <bool> status_installed: false;
@@ -158,19 +202,6 @@ export component MainWindow inherits Window {
     in-out property <bool> has_update: false;
     in-out property <string> latest_version: "";
 
-    // ── App self-update (zapret-ui itself; set from Rust) ──
-    in-out property <bool> app_has_update: false;
-    in-out property <string> app_latest_version: "";
-    // UI-local: the user dismissed the home banner (the X). Reset on a new check.
-    in-out property <bool> app_update_dismissed: false;
-    in-out property <bool> app_update_checking: false;
-    in-out property <bool> app_update_downloading: false;
-    in-out property <float> app_update_progress: 0.0;
-    // A self-update check has completed at least once (drives "up to date" copy).
-    in-out property <bool> app_update_checked: false;
-    in-out property <bool> app_update_ok: true;
-    in-out property <string> app_update_msg: "";
-
     // Whether this process is elevated. When false, the admin banner shows and
     // the admin-only actions (Engage, Tester, Windows service) are disabled.
     in-out property <bool> is_admin: true;
@@ -184,6 +215,7 @@ export component MainWindow inherits Window {
     changed current_page => {
         if (root.current_page != "telegram") { root.telegram_settings_open = false; }
         if (root.current_page == "monitor") { root.monitor_sample(); if (root.monitor_auto && root.window_visible) { root.monitor_probe(); } }
+        if (root.current_page == "home") { root.monitor_sample(); }
     }
     in-out property <bool> telegram_running: false;
     in-out property <int> telegram_connections: 0;
@@ -198,6 +230,18 @@ export component MainWindow inherits Window {
     in-out property <string> telegram_timeout: "5";
     in-out property <string> telegram_limit: "64";
     in-out property <string> telegram_link: "";
+    // Set when the Telegram tile on Home starts the proxy: the client is opened
+    // automatically as soon as the proxy reports running.
+    in-out property <bool> telegram_open_pending: false;
+    changed telegram_running => {
+        if (root.telegram_running && root.telegram_open_pending) {
+            root.telegram_open_pending = false;
+            root.telegram_connect();
+        }
+    }
+    changed telegram_error => {
+        if (root.telegram_error != "") { root.telegram_open_pending = false; }
+    }
     changed show_telegram_proxy => {
         if (!root.show_telegram_proxy) {
             root.telegram_autostart = false;
@@ -236,8 +280,8 @@ export component MainWindow inherits Window {
         { name: "YouTube", host: "www.youtube.com", state: "", latency: 0, jitter: 0, loss: 0, successes: 0, detail: "", samples: [0, 0, 0] },
         { name: "Discord", host: "discord.com", state: "", latency: 0, jitter: 0, loss: 0, successes: 0, detail: "", samples: [0, 0, 0] },
         { name: "Telegram", host: "web.telegram.org", state: "", latency: 0, jitter: 0, loss: 0, successes: 0, detail: "", samples: [0, 0, 0] },
-        { name: "Google", host: "www.google.com", state: "", latency: 0, jitter: 0, loss: 0, successes: 0, detail: "", samples: [0, 0, 0] },
         { name: "Cloudflare", host: "www.cloudflare.com", state: "", latency: 0, jitter: 0, loss: 0, successes: 0, detail: "", samples: [0, 0, 0] },
+        { name: "Google", host: "www.google.com", state: "", latency: 0, jitter: 0, loss: 0, successes: 0, detail: "", samples: [0, 0, 0] },
     ];
     in-out property <bool> monitor_checking: false;
     in-out property <bool> monitor_auto: false;
@@ -296,6 +340,12 @@ export component MainWindow inherits Window {
     in-out property <bool> compact: false;
     in-out property <string> install_dir: "";
     in-out property <string> theme: "dark";
+    // Accent palette preset (red | orange | amber | green | teal | blue | purple | pink).
+    in-out property <string> accent: "purple";
+    // Custom hero background chosen in Settings; empty image = bundled artwork.
+    in-out property <image> hero_background;
+    in-out property <string> background_path: "";
+    in-out property <bool> background_failed: false;
     // Actual system light/dark preference (detected by Rust). Used when theme is
     // "system" so that mode reflects the OS instead of always being dark.
     in-out property <bool> system_is_dark: true;
@@ -356,12 +406,22 @@ export component MainWindow inherits Window {
     }
     Timer {
         interval: 3s;
-        running: root.current_page == "monitor" && root.window_visible;
+        running: (root.current_page == "monitor" || root.current_page == "home") && root.window_visible;
         triggered => { root.monitor_sample(); }
     }
     Timer {
         interval: 15s;
         running: root.current_page == "monitor" && root.window_visible && root.monitor_auto;
+        triggered => { root.monitor_probe(); }
+    }
+    // Home availability: shortly after the bypass comes up (or after the
+    // engine state changes), refresh the reachability checks unless a result
+    // for the current engine state already exists.
+    Timer {
+        interval: 3s;
+        running: root.current_page == "home" && root.window_visible && root.running
+            && !root.monitor_checking
+            && (root.monitor_checked_at == "" || root.monitor_checked_context != root.monitor_context);
         triggered => { root.monitor_probe(); }
     }
 
@@ -376,9 +436,6 @@ export component MainWindow inherits Window {
     callback install_clicked();
     callback check_update_clicked();
     callback update_clicked();
-    // App self-update (zapret-ui itself).
-    callback app_update_clicked();
-    callback app_check_update_clicked();
     callback service_install_clicked(string);
     callback service_remove_clicked();
     callback service_start_clicked();
@@ -411,6 +468,10 @@ export component MainWindow inherits Window {
     callback set_minimize_to_tray(bool);
     callback set_autoengage(bool);
     callback set_theme(string);
+    callback set_accent(string);
+    callback choose_background_clicked();
+    callback reset_background_clicked();
+    callback open_author_group_clicked();
     callback restart_as_admin();
 
     in-out property <string> current_page: "home";
@@ -425,238 +486,248 @@ export component MainWindow inherits Window {
         // making log text unreadable when the app uses the opposite theme.
         Palette.color-scheme = ThemePalette.is-dark ? ColorScheme.dark : ColorScheme.light;
     }
-    init => { root.apply-theme(); }
+    init => { root.apply-theme(); ThemePalette.accent-name = root.accent; }
     changed theme => { root.apply-theme(); }
     changed system_is_dark => { root.apply-theme(); }
+    changed accent => { ThemePalette.accent-name = root.accent; }
+    pure function next-accent(current: string) -> string {
+        return current == "red" ? "orange"
+            : current == "orange" ? "amber"
+            : current == "amber" ? "green"
+            : current == "green" ? "teal"
+            : current == "teal" ? "blue"
+            : current == "blue" ? "purple"
+            : current == "purple" ? "pink"
+            : "red";
+    }
 
     HorizontalLayout {
         width: 100%;
         height: 100%;
         spacing: 0px;
 
-        // ════════ SIDEBAR ════════
+        // ════════ SIDEBAR (collapsible icon rail) ════════
         Rectangle {
-            width: 224px;
+            width: root.sidebar_collapsed ? 76px : 252px;
+            clip: true;
             background: ThemePalette.bg-2;
-            Rectangle { x: parent.width - 1px; width: 1px; background: ThemePalette.border; }
+            animate width { duration: 240ms; easing: ease-in-out; }
+            Rectangle { x: parent.width - 1px; width: 1px; height: parent.height; background: ThemePalette.border; }
 
             VerticalLayout {
+                // ── Brand header + collapse toggle ──
+                Rectangle {
+                    height: 68px;
+                    clip: true;
 
-                // brand
-                HorizontalLayout {
-                    vertical-stretch: 0;
-                    padding-left: 18px;
-                    padding-right: 18px;
-                    padding-top: 24px;
-                    padding-bottom: 30px;
-                    spacing: 12px;
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 36px;
-                            height: 36px;
-                            border-radius: ThemePalette.r-10;
-                            background: ThemePalette.accent;
-                            BrandMark { size: 27px; tint: ThemePalette.accent-ink; }
+                    // Shield logo tile (fades out when collapsed)
+                    Rectangle {
+                        x: 16px;
+                        y: (parent.height - self.height) / 2;
+                        width: 36px;
+                        height: 36px;
+                        border-radius: ThemePalette.r-10;
+                        background: ThemePalette.accent-surface;
+                        border-width: 1px;
+                        border-color: ThemePalette.accent-border.transparentize(0.2);
+                        opacity: root.sidebar_collapsed ? 0.0 : 1.0;
+                        animate opacity { duration: 160ms; }
+
+                        Image {
+                            source: @image-url("../assets/icon-shield.png");
+                            width: 24px;
+                            height: 24px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            colorize: ThemePalette.accent-text;
                         }
                     }
                     VerticalLayout {
-                        spacing: 4px;
+                        x: 62px;
+                        y: 0px;
+                        width: 150px;
+                        height: parent.height;
                         alignment: center;
+                        spacing: 2px;
+                        opacity: root.sidebar_collapsed ? 0.0 : 1.0;
+                        animate opacity { duration: 160ms; }
                         Text {
-                            text: "zapret-ui";
+                            text: "ZAPRET PANEL";
                             font-family: ThemePalette.font-sans;
-                            font-size: ThemePalette.fs-16;
+                            font-size: 14px;
                             font-weight: 700;
+                            letter-spacing: 1.6px;
                             color: ThemePalette.text;
                         }
                         Text {
-                            text: "DPI BYPASS";
-                            font-family: ThemePalette.font-mono;
-                            font-size: ThemePalette.fs-10;
-                            color: ThemePalette.text-3;
-                            letter-spacing: 1px;
+                            text: I18n.t(I18n.lang, "sidebar.tagline");
+                            font-family: ThemePalette.font-sans;
+                            font-size: 9.5px;
+                            font-weight: 600;
+                            letter-spacing: 1.1px;
+                            color: ThemePalette.text-4;
+                            overflow: elide;
                         }
                     }
-                    Rectangle { }
-                }
-
-                // workspace section
-                VerticalLayout {
-                    vertical-stretch: 0;
-                    padding-left: 14px;
-                    padding-right: 14px;
-                    spacing: 5px;
-                    Text {
-                        text: I18n.t(I18n.lang, "nav.workspace");
-                        font-family: ThemePalette.font-mono;
-                        font-size: ThemePalette.fs-10;
-                        color: ThemePalette.text-4;
-                        letter-spacing: 1px;
-                        // padding via a wrapper
-                    }
-                    Rectangle { height: 4px; }
-                    NavItem {
-                        label: I18n.t(I18n.lang, "nav.dashboard");
-                        icon: @image-url("../assets/icons/home.svg");
-                        active: root.current_page == "home";
-                        clicked => { root.current_page = "home"; }
-                    }
-                    // Stable navigation: manual selection and testing remain discoverable.
-                    NavItem {
-                        label: I18n.t(I18n.lang, "nav.strategies");
-                        icon: @image-url("../assets/icons/strategies.svg");
-                        active: root.current_page == "strategies";
-                        // Nudge a freshly-installed user (core present, nothing picked) here.
-                        attention: root.status_installed && !root.has_strategy;
-                        clicked => { root.current_page = "strategies"; }
-                    }
-                    NavItem {
-                        label: I18n.t(I18n.lang, "nav.tester");
-                        icon: @image-url("../assets/icons/rocket.svg");
-                        active: root.current_page == "tester";
-                        clicked => { root.current_page = "tester"; }
-                    }
-                    NavItem {
-                        label: I18n.t(I18n.lang, "monitor.title");
-                        icon: @image-url("../assets/icons/monitor.svg");
-                        active: root.current_page == "monitor";
-                        clicked => { root.current_page = "monitor"; }
-                    }
-                    NavItem {
-                        label: I18n.t(I18n.lang, "nav.logs");
-                        icon: @image-url("../assets/icons/logs.svg");
-                        active: root.current_page == "logs";
-                        clicked => { root.current_page = "logs"; }
-                    }
-                    NavItem {
-                        label: I18n.t(I18n.lang, "nav.settings");
-                        icon: @image-url("../assets/icons/settings.svg");
-                        active: root.current_page == "settings";
-                        clicked => { root.current_page = "settings"; }
-                    }
-                    NavItem {
-                        label: I18n.t(I18n.lang, "nav.about");
-                        icon: @image-url("../assets/icons/about.svg");
-                        active: root.current_page == "about";
-                        clicked => { root.current_page = "about"; }
-                    }
-                }
-
-                Rectangle { vertical-stretch: 1; } // spacer pushes the footer to the bottom
-
-                // footer
-                VerticalLayout {
-                    vertical-stretch: 0;
-                    padding: 14px;
-                    spacing: 10px;
-                    Rectangle { height: 1px; background: ThemePalette.border; }
-                    Rectangle { height: 4px; }
-
-                    // Keep Telegram in the footer, just above the bypass status.
-                    if root.show_telegram_proxy : NavItem {
-                        label: I18n.t(I18n.lang, "telegram.title");
-                        icon: @image-url("../assets/icons/telegram.svg");
-                        branded: true;
-                        accent: ThemePalette.is-dark ? #67bfe9 : #1377a8;
-                        active: root.current_page == "telegram";
-                        attention: root.telegram_running;
-                        clicked => { root.current_page = "telegram"; }
-                    }
-
-                    // status pill (click → refresh)
+                    // Collapse / expand button
                     Rectangle {
-                        height: 44px;
+                        x: root.sidebar_collapsed ? (parent.width - self.width) / 2 : parent.width - self.width - 12px;
+                        y: (parent.height - self.height) / 2;
+                        width: 32px;
+                        height: 32px;
                         border-radius: ThemePalette.r-8;
+                        background: collapse-ta.has-hover ? ThemePalette.surface-hover : transparent;
                         border-width: 1px;
-                        border-color: ThemePalette.border;
-                        background: pill-ta.has-hover ? ThemePalette.surface-hover : ThemePalette.surface;
-                        clip: true;
-                        animate background { duration: 120ms; }
-                        pill-ta := TouchArea {
+                        border-color: collapse-ta.has-hover ? ThemePalette.border : transparent;
+                        animate x, background, border-color { duration: 220ms; easing: ease-in-out; }
+
+                        Image {
+                            source: root.sidebar_collapsed
+                                ? @image-url("../assets/icons/chevrons-right.svg")
+                                : @image-url("../assets/icons/chevrons-left.svg");
+                            width: 18px;
+                            height: 18px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            colorize: collapse-ta.has-hover ? ThemePalette.text : ThemePalette.text-3;
+                            animate colorize { duration: 120ms; }
+                        }
+                        collapse-ta := TouchArea {
                             mouse-cursor: pointer;
-                            clicked => {
-                                // While a test run is in flight the pill is a shortcut
-                                // to the tester page; otherwise it goes to the dashboard.
-                                root.current_page = root.scan_kind == "test" ? "tester" : "home";
-                                root.refresh_status_clicked();
-                            }
-                        }
-                        HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 10px;
-                            spacing: 8px;
-                            VerticalLayout {
-                                alignment: center;
-                                StatusDot {
-                                    variant: root.scan_kind != "" ? "testing"
-                                        : root.is_busy || root.pending_op != "" ? "testing"
-                                        : root.running ? "active"
-                                        : (root.status_installed ? "idle" : "danger");
-                                }
-                            }
-                            Text {
-                                horizontal-stretch: 0;
-                                text: root.scan_kind != "" ? I18n.t(I18n.lang, "connection.scanning")
-                                    : root.pending_op == "start" ? I18n.t(I18n.lang, "connection.starting")
-                                    : root.pending_op == "stop" ? I18n.t(I18n.lang, "connection.stopping")
-                                    : root.is_busy || root.pending_op != "" ? I18n.t(I18n.lang, "connection.busy")
-                                    : root.running
-                                        ? (root.status_running_mode == "WindowsService" ? I18n.t(I18n.lang, "sidebar.status_service_running") : I18n.t(I18n.lang, "sidebar.status_bypass_active"))
-                                        : (root.status_installed ? I18n.t(I18n.lang, "sidebar.status_idle") : I18n.t(I18n.lang, "sidebar.status_not_installed"));
-                                font-family: ThemePalette.font-sans;
-                                font-size: ThemePalette.fs-12;
-                                font-weight: 500;
-                                color: root.scan_kind != "" || root.is_busy ? ThemePalette.info-text : ThemePalette.text-2;
-                                vertical-alignment: center;
-                            }
-                            // Variant chip — right-aligned, takes the slack and elides so long
-                            // names (e.g. "FAKE TLS AUTO") stay inside the pill instead of
-                            // spilling past its border.
-                            Text {
-                                horizontal-stretch: 1;
-                                text: root.scan_kind != "" ? (root.scan_total > 0 ? "\{root.scan_index}/\{root.scan_total}" : "")
-                                    : (root.running && root.active_item.id != "") ? (root.active_item.alt != "" ? root.active_item.alt : root.active_item.pretty)
-                                    : "";
-                                font-family: ThemePalette.font-mono;
-                                font-size: ThemePalette.fs-10;
-                                color: root.scan_kind != "" ? ThemePalette.info : ThemePalette.text-3;
-                                horizontal-alignment: right;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
+                            clicked => { root.sidebar_collapsed = !root.sidebar_collapsed; }
                         }
                     }
+                }
 
-                    // theme toggle
+                Rectangle { height: 1px; background: ThemePalette.divider; }
+                Rectangle { height: 12px; }
+
+                // nav
+                VerticalLayout {
+                    vertical-stretch: 0;
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    alignment: start;
+
+                    // ── ОСНОВНОЕ ──
+                    VerticalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        if !root.sidebar_collapsed : NavGroup { text: I18n.t(I18n.lang, "nav.group_main"); collapsed: root.sidebar_collapsed; }
+                        NavItem {
+                            label: I18n.t(I18n.lang, "nav.home");
+                            icon: @image-url("../assets/icons/home.svg");
+                            active: root.current_page == "home";
+                            collapsed: root.sidebar_collapsed;
+                            clicked => { root.current_page = "home"; }
+                        }
+                        NavItem {
+                            label: I18n.t(I18n.lang, "nav.zapret");
+                            icon: @image-url("../assets/icons/shield.svg");
+                            active: root.current_page == "zapret";
+                            collapsed: root.sidebar_collapsed;
+                            clicked => { root.current_page = "zapret"; }
+                        }
+                        NavItem {
+                            label: I18n.t(I18n.lang, "nav.autopilot");
+                            icon: @image-url("../assets/icons/activity.svg");
+                            active: root.current_page == "tester" || root.current_page == "strategies";
+                            collapsed: root.sidebar_collapsed;
+                            clicked => { root.current_page = "tester"; }
+                        }
+                    }
+                    // ── СЕТЬ ──
+                    VerticalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        if !root.sidebar_collapsed : NavGroup { text: I18n.t(I18n.lang, "nav.group_network"); collapsed: root.sidebar_collapsed; }
+                        if root.show_telegram_proxy : NavItem {
+                            label: I18n.t(I18n.lang, "nav.telegram");
+                            icon: @image-url("../assets/icons/telegram.svg");
+                            active: root.current_page == "telegram";
+                            collapsed: root.sidebar_collapsed;
+                            clicked => { root.current_page = "telegram"; }
+                        }
+                        NavItem {
+                            label: I18n.t(I18n.lang, "nav.monitor");
+                            icon: @image-url("../assets/icons/monitor.svg");
+                            active: root.current_page == "monitor";
+                            collapsed: root.sidebar_collapsed;
+                            clicked => { root.current_page = "monitor"; }
+                        }
+                    }
+                    // ── СИСТЕМА ──
+                    VerticalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        if !root.sidebar_collapsed : NavGroup { text: I18n.t(I18n.lang, "nav.group_system"); collapsed: root.sidebar_collapsed; }
+                        NavItem {
+                            label: I18n.t(I18n.lang, "nav.logs");
+                            icon: @image-url("../assets/icons/logs.svg");
+                            active: root.current_page == "logs";
+                            collapsed: root.sidebar_collapsed;
+                            clicked => { root.current_page = "logs"; }
+                        }
+                        NavItem {
+                            label: I18n.t(I18n.lang, "nav.settings");
+                            icon: @image-url("../assets/icons/settings.svg");
+                            active: root.current_page == "settings" || root.current_page == "about";
+                            collapsed: root.sidebar_collapsed;
+                            clicked => { root.current_page = "settings"; }
+                        }
+                    }
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                // ── Footer: status card + version ──
+                VerticalLayout {
+                    vertical-stretch: 0;
+                    alignment: start;
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-bottom: 14px;
+                    spacing: 10px;
+
                     Rectangle {
-                        height: 38px;
-                        border-radius: ThemePalette.r-8;
+                        height: 108px;
+                        border-radius: ThemePalette.r-12;
+                        background: ThemePalette.surface.transparentize(0.2);
                         border-width: 1px;
                         border-color: ThemePalette.border;
-                        background: ThemePalette.surface-2;
-                        HorizontalLayout {
-                            padding: 3px;
-                            spacing: 3px;
-                            // Order matches the Settings → Appearance segmented control.
-                            ThemeToggleBtn {
-                                icon: @image-url("../assets/icons/moon.svg");
-                                active: root.theme == "dark";
-                                clicked => { root.theme = "dark"; root.set_theme("dark"); }
+
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 2px;
+                            alignment: center;
+                            StateLine {
+                                label: "Zapret";
+                                on: root.running;
+                                collapsed: root.sidebar_collapsed;
+                                clicked => { root.current_page = "zapret"; }
                             }
-                            ThemeToggleBtn {
-                                icon: @image-url("../assets/icons/sun.svg");
-                                active: root.theme == "light";
-                                clicked => { root.theme = "light"; root.set_theme("light"); }
+                            StateLine {
+                                label: "Telegram";
+                                on: root.telegram_running;
+                                collapsed: root.sidebar_collapsed;
+                                clicked => { if (root.show_telegram_proxy) { root.current_page = "telegram"; } }
                             }
-                            ThemeToggleBtn {
-                                icon: @image-url("../assets/icons/system.svg");
-                                active: root.theme == "system";
-                                clicked => { root.theme = "system"; root.set_theme("system"); }
+                            StateLine {
+                                label: I18n.t(I18n.lang, "sidebar.service");
+                                on: root.status_running_mode == "WindowsService";
+                                collapsed: root.sidebar_collapsed;
+                                clicked => { root.current_page = "zapret"; }
                             }
                         }
                     }
-
+                    if !root.sidebar_collapsed : Text {
+                        text: "v" + root.app_version;
+                        horizontal-alignment: center;
+                        font-family: ThemePalette.font-sans;
+                        font-size: ThemePalette.fs-12;
+                        color: ThemePalette.text-4;
+                    }
                 }
             }
         }
@@ -672,15 +743,6 @@ export component MainWindow inherits Window {
                     restart_clicked => { root.restart_as_admin(); }
                 }
 
-                // App self-update bar on the dashboard (dismissible via the X).
-                if root.current_page == "home" && root.app_has_update && !root.app_update_dismissed && root.scan_kind == "" && !root.is_busy : UpdateBanner {
-                    latest: root.app_latest_version;
-                    downloading: root.app_update_downloading;
-                    progress: root.app_update_progress;
-                    update_clicked => { root.app_update_clicked(); }
-                    dismiss_clicked => { root.app_update_dismissed = true; }
-                }
-
                 // Core controls and errors belong to Home/Settings, never a
                 // global header that pushes down unrelated pages.
                 Rectangle {
@@ -689,6 +751,93 @@ export component MainWindow inherits Window {
 
             if root.current_page == "home" : Fade {
                 HomePage {
+                    width: 100%;
+                    height: 100%;
+                    hero_background: root.hero_background;
+                    status: root.status;
+                    chosen_item: root.chosen_item;
+                    has_strategy: root.has_strategy;
+                    is_busy: root.is_busy;
+                    pending_op: root.pending_op;
+                    scan_kind: root.scan_kind;
+                    scan_index: root.scan_index;
+                    scan_total: root.scan_total;
+                    scan_strategy: root.scan_strategy;
+                    core_error: root.core_error;
+                    download_progress: root.progress;
+                    telegram_visible: root.show_telegram_proxy;
+                    telegram_running: root.telegram_running;
+                    telegram_busy: root.telegram_busy;
+                    monitor_targets: root.monitor_targets;
+                    monitor_checking: root.monitor_checking;
+                    monitor_checked_at: root.monitor_checked_at;
+                    rx_total: root.monitor_rx_total;
+                    tx_total: root.monitor_tx_total;
+                    active_engine: root.running
+                        ? (root.status_active_engine != "" ? root.status_active_engine : root.platform_core)
+                        : "";
+                    uptime: root.uptime;
+                    power_clicked => {
+                        if (root.scan_kind != "") {
+                            root.cancel_scan_clicked();
+                        } else if (!root.is_busy && root.pending_op == "") {
+                            if (root.running) {
+                                root.core_error = "";
+                                root.simple_failed = false;
+                                root.pending_op = "stop";
+                                root.is_busy = true;
+                                root.stop_clicked();
+                            } else if (!root.status_installed) {
+                                root.core_error = "";
+                                root.pending_op = "install";
+                                root.is_busy = true;
+                                root.install_and_engage();
+                            } else if (root.has_strategy) {
+                                root.core_error = "";
+                                root.simple_failed = false;
+                                root.pending_op = "start";
+                                root.is_busy = true;
+                                root.start_clicked(root.selected_item.id);
+                            } else {
+                                root.core_error = "";
+                                root.simple_failed = false;
+                                root.pending_op = "start";
+                                root.is_busy = true;
+                                root.auto_engage_clicked();
+                            }
+                        }
+                    }
+                    pick_strategy_clicked => { root.current_page = "strategies"; }
+                    telegram_toggle_clicked => {
+                        root.telegram_error = "";
+                        if (root.telegram_running) {
+                            // Proxy is already up: open the Telegram client directly.
+                            root.telegram_open_pending = false;
+                            root.telegram_connect();
+                        } else if (root.telegram_busy) {
+                            // Start already in flight: open once it reports running.
+                            root.telegram_open_pending = true;
+                        } else {
+                            root.telegram_open_pending = true;
+                            root.telegram_busy = true;
+                            root.telegram_start();
+                        }
+                    }
+                    monitor_clicked => { root.current_page = "monitor"; }
+                    autopilot_clicked => {
+                        root.core_error = "";
+                        root.simple_failed = false;
+                        root.pending_op = "start";
+                        root.is_busy = true;
+                        root.auto_engage_clicked();
+                    }
+                    autopilot_configure_clicked => { root.current_page = "tester"; }
+                    probe_clicked => { root.monitor_probe(); }
+                }
+            }
+
+            if root.current_page == "zapret" : Fade {
+                ZapretPage {
                     width: 100%; height: 100%;
                     game_filter <=> root.game_filter;
                     ipset_mode <=> root.ipset_mode;
@@ -717,6 +866,14 @@ export component MainWindow inherits Window {
                     scan_strategy: root.scan_strategy;
                     core_error: root.core_error;
                     download_progress: root.progress;
+                    telegram_visible: root.show_telegram_proxy;
+                    telegram_running: root.telegram_running;
+                    telegram_connections: root.telegram_connections;
+                    telegram_busy: root.telegram_busy;
+                    telegram_error: root.telegram_error == "telegram.error_upstream" && root.telegram_relay_enabled ? "telegram.error_upstream_relay" : root.telegram_error;
+                    telegram_open_clicked => { root.current_page = "telegram"; }
+                    telegram_start_clicked => { root.telegram_busy = true; root.telegram_error = ""; root.telegram_start(); }
+                    telegram_stop_clicked => { root.telegram_busy = true; root.telegram_error = ""; root.telegram_stop(); }
                     engage_clicked => {
                         root.core_error = "";
                         root.simple_failed = false;
@@ -755,6 +912,8 @@ export component MainWindow inherits Window {
                     selected_strategy: root.selected_item.id;
                     is_busy: root.is_busy;
                     query <=> root.strategies_query;
+                    tab: "catalog";
+                    tab_changed(v) => { root.current_page = v == "test" ? "tester" : "strategies"; }
                     search_changed(q) => { root.strategies_search(q); }
                     picked(item) => {
                         root.selected_item = item;
@@ -780,6 +939,8 @@ export component MainWindow inherits Window {
                     selected_strategy: root.selected_item.id;
                     installed: root.status_installed;
                     strategy_count: root.total_strategy_count;
+                    tab: "test";
+                    tab_changed(v) => { root.current_page = v == "catalog" ? "strategies" : "tester"; }
                     start_clicked => { if (!root.is_busy && root.scan_kind == "") { root.core_error = ""; root.test_start_clicked(); } }
                     cancel_clicked => { root.test_cancel_clicked(); }
                     use_strategy(id) => { root.test_use_strategy(id); }
@@ -885,16 +1046,17 @@ export component MainWindow inherits Window {
                     install_dir <=> root.install_dir;
                     theme <=> root.theme;
                     app_version: root.app_version;
-                    app_has_update: root.app_has_update;
-                    app_latest_version: root.app_latest_version;
-                    app_update_checking: root.app_update_checking;
-                    app_update_downloading: root.app_update_downloading;
-                    app_update_progress: root.app_update_progress;
-                    app_update_checked: root.app_update_checked;
-                    app_update_ok: root.app_update_ok;
-                    app_update_msg: root.app_update_msg;
-                    app_check_update_clicked => { root.app_check_update_clicked(); }
-                    app_update_clicked => { root.app_update_clicked(); }
+                    accent <=> root.accent;
+                    accent_changed(v) => { root.set_accent(v); }
+                    background_path: root.background_path;
+                    background_failed: root.background_failed;
+                    choose_background_clicked => { root.choose_background_clicked(); }
+                    reset_background_clicked => { root.reset_background_clicked(); }
+                    open_author_group_clicked => { root.open_author_group_clicked(); }
+                    open_logs_clicked => { root.current_page = "logs"; }
+                    open_about_clicked => { root.current_page = "about"; }
+                    open_log_file_clicked => { root.open_log_file_clicked(); }
+                    logs_clear_clicked => { root.logs_clear_clicked(); }
                     installed: root.status_installed;
                     game_filter <=> root.game_filter;
                     ipset_mode <=> root.ipset_mode;
@@ -938,6 +1100,7 @@ export component MainWindow inherits Window {
                     open_file_clicked => { root.open_log_file_clicked(); }
                     clear_clicked => { root.logs_clear_clicked(); }
                     query_changed(g, l) => { root.logs_query_changed(g, l); }
+                    back_clicked => { root.current_page = "settings"; }
                 }
             }
 
@@ -947,12 +1110,8 @@ export component MainWindow inherits Window {
                     height: 100%;
                     status: root.status;
                     app_version: root.app_version;
-                    repo_url: root.repo_url;
-                    app_has_update: root.app_has_update;
-                    app_latest_version: root.app_latest_version;
-                    app_update_downloading: root.app_update_downloading;
                     open_url(u) => { root.open_url_clicked(u); }
-                    app_update_clicked => { root.app_update_clicked(); }
+                    open_author_group => { root.open_author_group_clicked(); }
                 }
             }
                 }

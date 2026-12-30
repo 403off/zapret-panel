@@ -3,10 +3,10 @@
     <assemblyIdentity
         version="0.1.0.0"
         processorArchitecture="*"
-        name="zapret-ui"
+        name="zapret-panel"
         type="win32"
     />
-    <description>Zapret UI Application</description>
+    <description>Zapret Panel Application</description>
     <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
         <security>
             <requestedPrivileges>

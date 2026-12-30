@@ -10,6 +10,8 @@ use tokio::sync::{Notify, RwLock};
 pub(super) enum Action {
     Language(Language),
     SelectedStrategy(String),
+    Accent(String),
+    HeroBackground(Option<std::path::PathBuf>),
 }
 
 type SaveConfig = Arc<dyn Fn(&AppConfig) -> anyhow::Result<()> + Send + Sync>;
@@ -69,6 +71,8 @@ impl Controller {
                 match action {
                     Action::Language(language) => config.language = language,
                     Action::SelectedStrategy(id) => config.last_strategy = Some(id),
+                    Action::Accent(name) => config.accent = crate::config::sanitize_accent(&name),
+                    Action::HeroBackground(path) => config.hero_background = path,
                 }
                 if let Err(error) = (this.save)(&config) {
                     tracing::warn!("Failed to persist UI preference: {error:#}");
