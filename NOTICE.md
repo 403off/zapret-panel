@@ -6,10 +6,10 @@ engine — it downloads the upstream distribution at runtime, on the user's
 machine, directly from the original authors' repositories.
 
 Zapret Panel is a renamed and heavily modified fork of zapret-ui (MIT License,
-Copyright (c) 2026 Igor). The fork adds a gothic dark/light interface, custom
+Copyright (c) 2026 Igor). The fork adds a redesigned dark/light interface, custom
 hero backgrounds, accent colours, a Windows NSIS installer, an updated Telegram
-proxy and other changes. The original Flowseal projects remain separate works
-by their own authors.
+proxy, in-app GitHub self-updates and other changes. The original Flowseal
+projects remain separate works by their own authors.
 
 The downloaded components remain the property of their respective authors and
 are governed by their own licenses:

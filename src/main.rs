@@ -5,7 +5,9 @@
 
 #[cfg(windows)]
 use zapret_panel::ports;
-use zapret_panel::{app, config, log, notify, single_instance, state, telegram, zapret};
+use zapret_panel::{
+    app, config, log, notify, selfupdate, single_instance, state, telegram, zapret,
+};
 
 use std::sync::Arc;
 use tokio::sync::broadcast;
@@ -264,6 +266,10 @@ async fn main() -> anyhow::Result<()> {
     #[cfg(windows)]
     let _show_event = single_instance::ShowEvent::new(&single_instance::show_event_name()).ok();
 
+    // Clean up the binary left behind by a previous self-update (it can't delete
+    // itself while still mapped, so the successor removes it on next launch).
+    selfupdate::cleanup_old_binary();
+
     // Register our notification identity so bypass start/stop toasts render
     // under the app's name (and appear at all).
     notify::init();
@@ -313,6 +319,11 @@ async fn main() -> anyhow::Result<()> {
         install_dir.clone(),
         client.clone(),
     ));
+    let self_updater = Arc::new(selfupdate::GithubSelfUpdater::from_repo_url(
+        client.clone(),
+        env!("CARGO_PKG_REPOSITORY"),
+        env!("APP_VERSION"),
+    ));
     // Instantiate and run App
     let mut app = app::App::new(
         installer,
@@ -321,6 +332,7 @@ async fn main() -> anyhow::Result<()> {
         catalog,
         tester,
         maintenance,
+        self_updater,
         Arc::new(telegram::LocalTelegramProxy::default()),
         config,
         state,

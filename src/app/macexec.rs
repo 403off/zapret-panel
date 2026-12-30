@@ -25,6 +25,14 @@ pub(super) fn copy_to_clipboard(text: &str) -> anyhow::Result<()> {
     }
     Ok(())
 }
+/// Relaunch the (freshly self-updated) binary at the original path, then let the
+/// caller exit. macOS updates are source-only, so this is a plain respawn.
+pub(super) fn relaunch_after_update() -> anyhow::Result<()> {
+    std::process::Command::new(std::env::current_exe()?)
+        .arg("--relaunch")
+        .spawn()?;
+    Ok(())
+}
 pub(super) fn open_hosts_file() -> anyhow::Result<()> {
     let status = std::process::Command::new("/usr/bin/open")
         .args(["-t", "/etc/hosts"])

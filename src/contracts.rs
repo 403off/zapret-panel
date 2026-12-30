@@ -145,6 +145,10 @@ pub enum BackendCmd {
     Install,
     CheckUpdate,
     Update,
+    /// Check GitHub for a newer release of Zapret Panel itself.
+    CheckSelfUpdate,
+    /// Download the latest zapret-panel.exe, swap it in and relaunch.
+    SelfUpdate,
     Start(String /* strategy_id */),
     /// Start the saved selection only if the core is idle.
     StartOnLaunch(String),
@@ -348,6 +352,22 @@ pub enum UiEvent {
         hosts_path: String,
         hosts_dir: String,
     },
+    /// A newer release of Zapret Panel itself is available.
+    AppUpdateAvailable {
+        current: String,
+        latest: String,
+    },
+    /// Zapret Panel is already on the latest release (`latest` echoed for display).
+    AppUpToDate {
+        latest: String,
+    },
+    /// Streaming progress while the new zapret-panel.exe downloads.
+    AppUpdateProgress {
+        bytes: u64,
+        total: Option<u64>,
+    },
+    /// A self-update check or download failed.
+    AppUpdateError(String),
 }
 
 #[derive(Clone, Debug, Default)]

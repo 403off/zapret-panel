@@ -1,9 +1,9 @@
-# Build the gothic hero backdrop (1192x663) from the clean artwork regions of the
+# Build the home hero backdrop (1192x663) from the clean artwork regions of the
 # user-supplied reference mockup. The UI baked into the mockup is never copied:
 # the centre is rebuilt from mirrored side artwork and darkened for readability.
 param(
     [string]$Source = "C:\Users\Admin\Desktop\b16c3e66-12b6-41c1-8819-c138a2bcc10e.png",
-    [string]$Out = "C:\Users\Admin\Documents\zapret-panel\assets\gothic-hero.png"
+    [string]$Out = "C:\Users\Admin\Documents\zapret-panel\assets\hero.png"
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing

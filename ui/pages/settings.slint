@@ -127,6 +127,15 @@ export component SettingsPage inherits Rectangle {
     in property <bool> background_failed;
 
     in property <string> app_version;
+    // App self-update (Zapret Panel itself).
+    in property <bool> app_has_update;
+    in property <string> app_latest_version;
+    in property <bool> app_update_checking;
+    in property <bool> app_update_downloading;
+    in property <float> app_update_progress;
+    in property <bool> app_update_checked;
+    in property <bool> app_update_ok;
+    in property <string> app_update_msg;
 
     // ── DPI bypass tuning (zapret service.bat filters) ──
     in property <bool> installed;
@@ -147,7 +156,8 @@ export component SettingsPage inherits Rectangle {
     callback accent_changed(string);
     callback choose_background_clicked();
     callback reset_background_clicked();
-    callback open_author_group_clicked();
+    callback app_update_clicked();
+    callback app_check_update_clicked();
     callback open_logs_clicked();
     callback open_about_clicked();
     callback open_log_file_clicked();
@@ -435,6 +445,79 @@ export component SettingsPage inherits Rectangle {
                     title: I18n.t(I18n.lang, "settings.group_updates");
                     icon: @image-url("../../assets/icons/download.svg");
                     SettingsRow {
+                        label: I18n.t(I18n.lang, "update.settings_label");
+                        hint: I18n.t(I18n.lang, "update.settings_hint");
+                        VerticalLayout {
+                            spacing: 6px;
+                            alignment: center;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: end;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Text {
+                                        text: root.app_version;
+                                        width: 108px;
+                                        overflow: elide;
+                                        horizontal-alignment: right;
+                                        font-family: ThemePalette.font-mono;
+                                        font-size: ThemePalette.fs-12;
+                                        color: ThemePalette.text-3;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                AppButton {
+                                    text: root.app_has_update
+                                        ? (root.app_update_downloading
+                                            ? I18n.t(I18n.lang, "update.downloading")
+                                            : I18n.t(I18n.lang, "common.update"))
+                                        : (root.app_update_checking
+                                            ? I18n.t(I18n.lang, "settings.checking")
+                                            : I18n.t(I18n.lang, "update.check_btn"));
+                                    variant: root.app_has_update ? "primary" : "default";
+                                    icon: root.app_has_update
+                                        ? @image-url("../../assets/icons/download.svg")
+                                        : @image-url("../../assets/icons/refresh.svg");
+                                    busy: root.app_update_checking || root.app_update_downloading;
+                                    enabled: !root.app_update_checking && !root.app_update_downloading;
+                                    clicked => {
+                                        if (root.app_has_update) {
+                                            root.app_update_clicked();
+                                        } else {
+                                            root.app_check_update_clicked();
+                                        }
+                                    }
+                                }
+                            }
+                            if root.app_update_downloading : Rectangle {
+                                height: 4px;
+                                border-radius: 2px;
+                                background: ThemePalette.bg-2;
+                                Rectangle {
+                                    width: parent.width * max(0.0, min(1.0, root.app_update_progress));
+                                    height: parent.height;
+                                    border-radius: 2px;
+                                    background: ThemePalette.accent;
+                                }
+                            }
+                            if (!root.app_update_ok && root.app_update_msg != "") || root.app_has_update || root.app_update_checked : Text {
+                                text: (!root.app_update_ok && root.app_update_msg != "")
+                                    ? root.app_update_msg
+                                    : (root.app_has_update
+                                        ? I18n.t(I18n.lang, "update.available_prefix") + root.app_latest_version
+                                        : I18n.t(I18n.lang, "update.up_to_date"));
+                                width: 240px;
+                                horizontal-alignment: right;
+                                wrap: word-wrap;
+                                font-family: ThemePalette.font-sans;
+                                font-size: ThemePalette.fs-12;
+                                color: (!root.app_update_ok && root.app_update_msg != "")
+                                    ? ThemePalette.danger-text
+                                    : ThemePalette.text-3;
+                            }
+                        }
+                    }
+                    SettingsRow {
                         label: I18n.t(I18n.lang, "settings.autoupdate_label");
                         hint: I18n.t(I18n.lang, "settings.autoupdate_hint");
                         AppSwitch {
@@ -677,7 +760,7 @@ export component SettingsPage inherits Rectangle {
                 }
                 Rectangle { height: 18px; }
 
-                // Author + community + about.
+                // Author + about.
                 SettingsGroup {
                     title: I18n.t(I18n.lang, "settings.group_about");
                     icon: @image-url("../../assets/icons/about.svg");
@@ -691,16 +774,6 @@ export component SettingsPage inherits Rectangle {
                             font-weight: 600;
                             color: ThemePalette.accent-text;
                             vertical-alignment: center;
-                        }
-                    }
-                    SettingsRow {
-                        label: I18n.t(I18n.lang, "settings.community_label");
-                        hint: I18n.t(I18n.lang, "settings.community_hint");
-                        AppButton {
-                            text: I18n.t(I18n.lang, "settings.community_open");
-                            variant: "primary";
-                            icon: @image-url("../../assets/icons/telegram.svg");
-                            clicked => { root.open_author_group_clicked(); }
                         }
                     }
                     SettingsRow {

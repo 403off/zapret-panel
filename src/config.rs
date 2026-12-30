@@ -62,11 +62,11 @@ pub struct AppConfig {
     pub autoupdate_check: bool,
     pub install_dir_override: Option<PathBuf>,
     pub theme: Theme,
-    /// Accent palette preset ("red", "orange", ...). Defaults to gothic purple.
+    /// Accent palette preset ("red", "orange", ...). Defaults to purple.
     #[serde(default = "default_accent")]
     pub accent: String,
     /// Optional custom hero background image (absolute path). `None` uses the
-    /// bundled gothic cathedral artwork.
+    /// bundled hero artwork.
     #[serde(default)]
     pub hero_background: Option<PathBuf>,
     /// Hide to the system tray instead of quitting on window close. Defaults to

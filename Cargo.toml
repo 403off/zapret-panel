@@ -2,9 +2,11 @@
 name = "zapret-panel"
 version = "1.0.0"
 edition = "2021"
-description = "Gothic Windows GUI for Flowseal's zapret DPI-bypass core, with a built-in Telegram proxy."
+description = "Windows GUI for Flowseal's zapret DPI-bypass core with strategy auto-selection, network monitoring, a Telegram proxy and in-app GitHub updates."
 authors = ["403", "Igor (zapret-ui)"]
 license = "MIT"
+repository = "https://github.com/403off/zapret-panel"
+homepage = "https://github.com/403off/zapret-panel"
 readme = "README.md"
 
 [lib]

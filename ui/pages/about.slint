@@ -114,8 +114,12 @@ component AccentPill inherits Rectangle {
 export component AboutPage inherits Rectangle {
     in property <AppStatus> status;
     in property <string> app_version;
+    // App self-update (Zapret Panel itself).
+    in property <bool> app_has_update;
+    in property <string> app_latest_version;
+    in property <bool> app_update_downloading;
     callback open_url(string);
-    callback open_author_group();
+    callback app_update_clicked();
 
     background: transparent;
 
@@ -260,10 +264,10 @@ export component AboutPage inherits Rectangle {
                                 clicked(u) => { root.open_url(u); }
                             }
                             AboutLink {
-                                icon: @image-url("../../assets/icons/telegram.svg");
-                                label: I18n.t(I18n.lang, "about.author_group");
-                                url: "";
-                                clicked(u) => { root.open_author_group(); }
+                                icon: @image-url("../../assets/icons/about.svg");
+                                label: I18n.t(I18n.lang, "about.source");
+                                url: "https://github.com/403off/zapret-panel";
+                                clicked(u) => { root.open_url(u); }
                             }
                         }
                     }
@@ -312,6 +316,9 @@ export component AboutPage inherits Rectangle {
                                 }
                                 VRow {
                                     key: I18n.t(I18n.lang, "about.app_version");
+                                    // Stack the version pill, the "↑ latest" pill and the
+                                    // update button vertically (right-aligned) so a long
+                                    // version + update affordance can't overrun the card.
                                     VerticalLayout {
                                         spacing: 6px;
                                         alignment: center;
@@ -320,6 +327,23 @@ export component AboutPage inherits Rectangle {
                                         HorizontalLayout {
                                             alignment: end;
                                             AccentPill { text: root.app_version; }
+                                        }
+                                        if root.app_has_update : HorizontalLayout {
+                                            alignment: end;
+                                            AccentPill { text: "↑ " + root.app_latest_version; }
+                                        }
+                                        if root.app_has_update : HorizontalLayout {
+                                            alignment: end;
+                                            AppButton {
+                                                text: root.app_update_downloading
+                                                    ? I18n.t(I18n.lang, "update.downloading")
+                                                    : I18n.t(I18n.lang, "common.update");
+                                                variant: "primary";
+                                                size: "sm";
+                                                busy: root.app_update_downloading;
+                                                icon: @image-url("../../assets/icons/download.svg");
+                                                clicked => { root.app_update_clicked(); }
+                                            }
                                         }
                                     }
                                 }

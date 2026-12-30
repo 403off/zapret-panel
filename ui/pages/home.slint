@@ -4,7 +4,7 @@ import { Icon } from "../components/icon.slint";
 import { Spinner } from "../components/spinner.slint";
 import { ScrollView } from "std-widgets.slint";
 
-// ── Gothic hero power control ───────────────────────────────────────────────
+// ── Home hero power control ────────────────────────────────────────────────
 // A glowing accent halo, a thin accent ring and a dark inner disc. Lit while
 // the bypass runs (or a start/install/auto-engage transition is in flight).
 component PowerButton inherits Rectangle {
@@ -391,7 +391,7 @@ export component HomePage inherits Rectangle {
                 spacing: 16px;
                 alignment: start;
 
-                // ── Hero: gothic backdrop + power, title, state, picker, tiles ──
+                // ── Hero: backdrop + power, title, state, picker, tiles ──
                 Rectangle {
                     height: 556px;
                     border-radius: 20px;
@@ -405,7 +405,7 @@ export component HomePage inherits Rectangle {
                         width: 100%; height: 100%;
                         source: root.hero_background.width > 0
                             ? root.hero_background
-                            : @image-url("../../assets/gothic-hero.png");
+                            : @image-url("../../assets/hero.png");
                         image-fit: cover;
                     }
 

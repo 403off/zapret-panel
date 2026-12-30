@@ -334,3 +334,15 @@ pub(super) fn relaunch_self_elevated() -> anyhow::Result<()> {
 
     Ok(())
 }
+
+/// Relaunch the (freshly self-updated) binary at the original path, then let the
+/// caller exit. Uses a plain spawn — no elevation — and passes `--relaunch` so
+/// the new process retries the single-instance mutex while this one shuts down.
+pub(super) fn relaunch_after_update() -> anyhow::Result<()> {
+    let current_exe = std::env::current_exe()?;
+    std::process::Command::new(current_exe)
+        .arg("--relaunch")
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| anyhow::anyhow!("Failed to relaunch updated binary: {e}"))
+}

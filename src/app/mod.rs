@@ -4,7 +4,8 @@ use crate::contracts::{
     ScanKind, UiEvent,
 };
 use crate::ports::{
-    Installer, Maintenance, Runner, ServiceCtl, StrategyCatalog, StrategyTester, TelegramProxy,
+    Installer, Maintenance, Runner, SelfUpdater, ServiceCtl, StrategyCatalog, StrategyTester,
+    TelegramProxy,
 };
 use crate::state::AppState;
 use crate::tray::SystemTray;
@@ -29,7 +30,7 @@ mod ui_models;
 #[cfg_attr(target_os = "macos", path = "macexec.rs")]
 mod winexec;
 use ui_models::{is_favorite, rebuild_logs, rebuild_strategies, rebuild_test_results, to_item};
-use winexec::open_external;
+use winexec::{open_external, relaunch_after_update};
 #[cfg(windows)]
 use winexec::{
     pick_background_image, relaunch_elevated, relaunch_self_elevated, wait_for_elevated_result,
@@ -38,9 +39,6 @@ use winexec::{
 fn pick_background_image(_title: &str) -> Option<std::path::PathBuf> {
     None
 }
-
-/// Author's Telegram community group, opened from Settings and About.
-const AUTHOR_TELEGRAM_GROUP_URL: &str = "https://t.me/grnumbers";
 
 // ── Log buffer (lives on the Slint UI thread; both the event listener's
 //    invoke_from_event_loop closures and the UI callbacks run there) ──
@@ -235,6 +233,7 @@ fn conflicts_with_running_test(cmd: &BackendCmd) -> bool {
         cmd,
         BackendCmd::Install
             | BackendCmd::InstallAndEngage
+            | BackendCmd::SelfUpdate
             | BackendCmd::Update
             | BackendCmd::Start(_)
             | BackendCmd::StartOnLaunch(_)
@@ -575,6 +574,7 @@ pub struct App {
     catalog: Arc<dyn StrategyCatalog>,
     tester: Arc<dyn StrategyTester>,
     maintenance: Arc<dyn Maintenance>,
+    self_updater: Arc<dyn SelfUpdater>,
     telegram_proxy: Arc<dyn TelegramProxy>,
     config: Arc<RwLock<AppConfig>>,
     state: AppState,
@@ -592,6 +592,7 @@ impl App {
         catalog: Arc<dyn StrategyCatalog>,
         tester: Arc<dyn StrategyTester>,
         maintenance: Arc<dyn Maintenance>,
+        self_updater: Arc<dyn SelfUpdater>,
         telegram_proxy: Arc<dyn TelegramProxy>,
         config: AppConfig,
         state: AppState,
@@ -606,6 +607,7 @@ impl App {
             catalog,
             tester,
             maintenance,
+            self_updater,
             telegram_proxy,
             config: Arc::new(RwLock::new(config)),
             state,
@@ -719,10 +721,6 @@ impl App {
                 preferences.dispatch(preferences::Action::HeroBackground(None));
             });
         }
-        ui.on_open_author_group_clicked(|| {
-            open_external(AUTHOR_TELEGRAM_GROUP_URL);
-        });
-
         // Seed favorites + the last-used strategy from the saved config, so a
         // restart restores the user's selection instead of asking them to pick
         // again. (Both fall back to empty/default if the config can't be read.)
@@ -914,6 +912,39 @@ impl App {
             let cmd_tx_c = self.cmd_tx.clone();
             ui.on_update_clicked(move || {
                 dispatch(&cmd_tx_c, BackendCmd::Update);
+            });
+        }
+        // App self-update: "Update" downloads + verifies + swaps + relaunches;
+        // "Check" only re-resolves the latest release (Settings button).
+        {
+            let cmd_tx_c = self.cmd_tx.clone();
+            let ui_weak = ui.as_weak();
+            ui.on_app_update_clicked(move || {
+                if cfg!(target_os = "macos") {
+                    open_external(concat!(env!("CARGO_PKG_REPOSITORY"), "/releases"));
+                    return;
+                }
+                if let Some(ui) = ui_weak.upgrade() {
+                    ui.set_app_update_downloading(true);
+                    ui.set_app_update_progress(0.0);
+                    ui.set_app_update_msg("".into());
+                }
+                dispatch(&cmd_tx_c, BackendCmd::SelfUpdate);
+            });
+        }
+        {
+            let cmd_tx_c = self.cmd_tx.clone();
+            let ui_weak = ui.as_weak();
+            ui.on_app_check_update_clicked(move || {
+                if cfg!(target_os = "macos") {
+                    open_external(concat!(env!("CARGO_PKG_REPOSITORY"), "/releases"));
+                    return;
+                }
+                if let Some(ui) = ui_weak.upgrade() {
+                    ui.set_app_update_checking(true);
+                    ui.set_app_update_msg("".into());
+                }
+                dispatch(&cmd_tx_c, BackendCmd::CheckSelfUpdate);
             });
         }
         {
@@ -1467,6 +1498,40 @@ impl App {
                             UiEvent::LatestVersion(latest) => {
                                 ui.set_latest_version(latest.into());
                             }
+                            UiEvent::AppUpdateAvailable { latest, .. } => {
+                                ui.set_app_has_update(true);
+                                ui.set_app_latest_version(latest.into());
+                                ui.set_app_update_checking(false);
+                                ui.set_app_update_checked(true);
+                                ui.set_app_update_ok(true);
+                                ui.set_app_update_msg("".into());
+                                // A fresh detection un-dismisses the home banner.
+                                ui.set_app_update_dismissed(false);
+                            }
+                            UiEvent::AppUpToDate { latest } => {
+                                ui.set_app_has_update(false);
+                                ui.set_app_latest_version(latest.into());
+                                ui.set_app_update_checking(false);
+                                ui.set_app_update_checked(true);
+                                ui.set_app_update_ok(true);
+                                ui.set_app_update_msg("".into());
+                            }
+                            UiEvent::AppUpdateProgress { bytes, total } => {
+                                ui.set_app_update_downloading(true);
+                                let pct = match total {
+                                    Some(t) if t > 0 => bytes as f32 / t as f32,
+                                    _ => 0.0,
+                                };
+                                ui.set_app_update_progress(pct);
+                            }
+                            UiEvent::AppUpdateError(err) => {
+                                tracing::error!("Self-update error: {}", err);
+                                ui.set_app_update_checking(false);
+                                ui.set_app_update_downloading(false);
+                                ui.set_app_update_checked(true);
+                                ui.set_app_update_ok(false);
+                                ui.set_app_update_msg(err.into());
+                            }
                             UiEvent::Error(err) => {
                                 if !scan_active {
                                     ui.set_is_busy(false);
@@ -1636,6 +1701,10 @@ impl App {
         telegram.start_on_launch();
         if autoupdate {
             let _ = self.cmd_tx.try_send(BackendCmd::CheckUpdate);
+            // Also check whether Zapret Panel itself has a newer release.
+            if !cfg!(target_os = "macos") {
+                let _ = self.cmd_tx.try_send(BackendCmd::CheckSelfUpdate);
+            }
         }
         if let Some(cmd) = startup_command(autoengage, last_strategy.as_deref(), &available) {
             let _ = self.cmd_tx.try_send(cmd);
@@ -1686,6 +1755,7 @@ impl App {
         let catalog = self.catalog.clone();
         let tester = self.tester.clone();
         let maintenance = self.maintenance.clone();
+        let self_updater = self.self_updater.clone();
         let event_tx = self.event_tx.clone();
         let config = self.config.clone();
         let state = self.state.clone();
@@ -1870,6 +1940,47 @@ impl App {
                             }
                             Err(e) => {
                                 let _ = event_tx.send(UiEvent::Error(format!("{:#}", e)));
+                            }
+                        }
+                    }
+                    BackendCmd::CheckSelfUpdate => match self_updater.latest_version().await {
+                        Ok(latest) => {
+                            let current = self_updater.current_version();
+                            if crate::zapret::updater::is_update_available(&current, &latest) {
+                                let _ =
+                                    event_tx.send(UiEvent::AppUpdateAvailable { current, latest });
+                            } else {
+                                let _ = event_tx.send(UiEvent::AppUpToDate { latest });
+                            }
+                        }
+                        Err(e) => {
+                            let _ = event_tx.send(UiEvent::AppUpdateError(format!("{:#}", e)));
+                        }
+                    },
+                    BackendCmd::SelfUpdate => {
+                        let event_tx_c = event_tx.clone();
+                        let progress_cb = Box::new(move |bytes, total| {
+                            let _ = event_tx_c.send(UiEvent::AppUpdateProgress { bytes, total });
+                        });
+                        match self_updater.download_and_apply(progress_cb).await {
+                            Ok(_) => {
+                                // The new exe is now on disk at the original path.
+                                // Relaunch it and exit so the user lands on the
+                                // updated build; `--relaunch` makes the new process
+                                // wait for this one to drop the single-instance mutex.
+                                preferences.flush().await;
+                                tracing::info!("Self-update applied — relaunching");
+                                match relaunch_after_update() {
+                                    Ok(_) => std::process::exit(0),
+                                    Err(e) => {
+                                        let _ = event_tx.send(UiEvent::AppUpdateError(format!(
+                                            "Update installed but relaunch failed: {e}. Please restart the app."
+                                        )));
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                let _ = event_tx.send(UiEvent::AppUpdateError(format!("{:#}", e)));
                             }
                         }
                     }

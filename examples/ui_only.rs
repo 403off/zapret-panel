@@ -315,8 +315,6 @@ fn main() -> anyhow::Result<()> {
             }
         });
     }
-    ui.on_open_author_group_clicked(|| println!("UI: Open author Telegram group"));
-
     // Telegram preview is entirely local mock state: no socket, crypto or config.
     {
         let weak = ui.as_weak();
@@ -944,6 +942,55 @@ fn main() -> anyhow::Result<()> {
     // App version for the stats strip / about page.
     ui.set_app_version(env!("APP_VERSION").into());
 
+    // App self-update preview: the mock callbacks animate a fake download to
+    // completion (no real swap/relaunch). Set ZAPRET_PANEL_PREVIEW_UPDATE=true
+    // to seed a pending update and reveal the home banner / About pill / Settings
+    // row in screenshots.
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_app_update_clicked(move || {
+            println!("UI: App update clicked");
+            let ui_weak = ui_weak.clone();
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_app_update_downloading(true);
+                ui.set_app_update_progress(0.0);
+            }
+            // Step a fake download to 100%, then clear the update state.
+            for step in 1..=5 {
+                let ui_weak = ui_weak.clone();
+                slint::Timer::single_shot(
+                    std::time::Duration::from_millis(300 * step),
+                    move || {
+                        if let Some(ui) = ui_weak.upgrade() {
+                            let p = step as f32 / 5.0;
+                            ui.set_app_update_progress(p);
+                            if step == 5 {
+                                ui.set_app_update_downloading(false);
+                                ui.set_app_has_update(false);
+                            }
+                        }
+                    },
+                );
+            }
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_app_check_update_clicked(move || {
+            println!("UI: App check-update clicked");
+            let ui_weak = ui_weak.clone();
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_app_update_checking(true);
+            }
+            slint::Timer::single_shot(std::time::Duration::from_millis(800), move || {
+                if let Some(ui) = ui_weak.upgrade() {
+                    ui.set_app_update_checking(false);
+                    ui.set_app_update_checked(true);
+                }
+            });
+        });
+    }
+
     ui.set_accent("purple".into());
     ui.on_set_accent(|accent| println!("UI: Set accent: {}", accent));
 
@@ -1116,6 +1163,12 @@ fn main() -> anyhow::Result<()> {
     }
     if std::env::var("ZAPRET_PANEL_PREVIEW_AUTO").as_deref() == Ok("true") {
         ui.invoke_auto_engage_clicked();
+    }
+    if std::env::var("ZAPRET_PANEL_PREVIEW_UPDATE").as_deref() == Ok("true") {
+        ui.set_app_has_update(true);
+        ui.set_app_latest_version("v1.1.0-mock".into());
+        ui.set_app_update_checked(true);
+        ui.set_app_update_ok(true);
     }
     if let Ok(size) = std::env::var("ZAPRET_PANEL_PREVIEW_SIZE") {
         if let Some((w, h)) = size.split_once('x') {

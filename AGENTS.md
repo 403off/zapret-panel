@@ -65,9 +65,12 @@ so using it here falsely reports a healthy engine as stopped.
 Do not run networking/service integration tests on CI. `cargo test` must remain
 unprivileged and offline; Windows SCM/process tests are platform-gated.
 Build on Apple Silicon with `sh scripts/build-macos.sh`; see `docs/macos.md`.
-The app itself has no self-updater (removed in this fork); users download new
-releases manually. Core update remains supported. Keep translated `macos.*`
-overrides in both catalogs.
+The app is self-updating on Windows from the public GitHub Releases feed
+(`src/selfupdate.rs`): it resolves the latest release via `releases.atom`,
+downloads `zapret-panel.exe`, verifies `zapret-panel.exe.sha256`, swaps the
+running exe and relaunches with `--relaunch`. macOS builds are source-only and
+open the releases page instead. Core update is separate and remains supported.
+Keep translated `macos.*` overrides in both catalogs.
 Slint and slint-build are pinned together to 1.17.1. The tray uses Slint's native
 `SystemTrayIcon`; keep menu dispatch within Slint. A separate tray-icon/muda
 event handler can consume Slint text-edit context-menu actions. Multiple muda
@@ -127,10 +130,11 @@ SHA-256; core installation and core updates reuse it. Keep core-specific
 validation and platform-specific installation outside this transfer helper.
 `src/release_feed.rs` parses Atom release entry links for GUI and Mac core
 updates; do not duplicate feed parsing or infer a release from note/title text.
-The app itself has no self-updater (it was removed in this fork).
+`src/selfupdate.rs` reuses that parser for Zapret Panel's own GitHub Releases
+updates and verifies the published `.sha256` before swapping the binary.
 
-**Ports-and-adapters.** `src/ports.rs` defines seven traits — `Installer`,
-`Runner`, `ServiceCtl`, `StrategyCatalog`, `StrategyTester`,
+**Ports-and-adapters.** `src/ports.rs` defines eight traits — `Installer`,
+`SelfUpdater`, `Runner`, `ServiceCtl`, `StrategyCatalog`, `StrategyTester`,
 `Maintenance`, `TelegramProxy`. `src/contracts.rs` holds the shared types (`Strategy`,
 `RuntimeStatus`, `BackendCmd`, `UiEvent`). Concrete adapters live under
 `src/zapret/` and the other `src/` modules.
@@ -319,8 +323,8 @@ full-window redraw every frame for the whole bypass session.
 
 - Preserve the user's chosen information density and available controls. Do not
   hide existing service, strategy, version and tuning information unless the
-  user asks for it. `ui/pages/home.slint` is the gothic hero page
-  (glowing power button on a dark cathedral backdrop, serif title, strategy
+  user asks for it. `ui/pages/home.slint` is the hero page
+  (glowing power button over a dark illustrated backdrop, serif title, strategy
   picker with sliders button, Telegram/Monitor/Autopilot tiles, service
   availability cards, stats strip with traffic/protocol/uptime/mode); the full
   dashboard with its automatic strategy selection action lives in
